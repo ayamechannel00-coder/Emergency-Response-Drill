@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>救急想定訓練 HUD｜SVG現場モニター・波形Canvas対応版</title>
+  <title>救急想定訓練 HUD｜体位追従SVG・症例別描画・波形Canvas対応版</title>
   <style>
     :root {
       --bg: #0b0f14; --panel: #131a23; --panel-2: #19222e; --border: #263345;
@@ -63,11 +63,11 @@
     .vital-lbl { font-size: 0.65rem; color: var(--muted); font-weight: 700; }
     .vital-val { font-size: 0.88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
-    /* SVG 現場モニター */
+    /* 座標追従SVG現場モニター */
     .scene-monitor {
       margin: 12px 0;
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.9fr);
       gap: 10px;
       background: #0a1017;
       border: 1px solid var(--border);
@@ -75,44 +75,49 @@
       padding: 10px;
       align-items: center;
     }
-    @media (max-width: 680px) { .scene-monitor { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .scene-monitor { grid-template-columns: 1fr; } }
     .scene-svg-wrap {
-      background: radial-gradient(circle at 50% 35%, rgba(34,211,238,0.08), rgba(7,11,16,0.95) 75%);
+      background: radial-gradient(circle at 48% 36%, rgba(34,211,238,0.09), rgba(6,10,15,0.97) 76%);
       border: 1px solid #1e293b;
       border-radius: 10px;
       overflow: hidden;
       position: relative;
     }
-    .scene-svg-wrap.alarm { border-color: rgba(239,68,68,0.75); box-shadow: inset 0 0 18px rgba(239,68,68,0.22); }
+    .scene-svg-wrap.alarm { border-color: rgba(239,68,68,0.85); box-shadow: inset 0 0 22px rgba(239,68,68,0.28); }
     .scene-caption {
       position: absolute; top: 6px; left: 8px; font-size: 0.68rem; font-weight: 800;
-      color: var(--cyan); background: rgba(11,15,20,0.8); padding: 2px 7px; border-radius: 6px;
-      border: 1px solid rgba(34,211,238,0.28);
+      color: var(--cyan); background: rgba(11,15,20,0.84); padding: 2px 7px; border-radius: 6px;
+      border: 1px solid rgba(34,211,238,0.32); z-index: 2;
     }
     .scene-posture-badge {
       position: absolute; top: 6px; right: 8px; font-size: 0.68rem; font-weight: 700;
-      color: #cbd5e1; background: rgba(11,15,20,0.8); padding: 2px 7px; border-radius: 6px;
-      border: 1px solid #334155;
+      color: #e2e8f0; background: rgba(11,15,20,0.84); padding: 2px 7px; border-radius: 6px;
+      border: 1px solid #334155; z-index: 2;
     }
-    svg#patientSvg { width: 100%; height: 158px; display: block; }
+    svg#patientSvg { width: 100%; height: 192px; display: block; }
 
-    /* RR連動呼吸アニメーション */
     .chest-breath {
       transform-box: fill-box;
       transform-origin: center;
       animation: breathCycle var(--rr-dur) ease-in-out infinite;
     }
-    .chest-breath.stopped { animation: none; opacity: 0.45; }
+    .chest-breath.stopped { animation: none; opacity: 0.35; }
     @keyframes breathCycle {
-      0%, 100% { transform: scale(1, 1); opacity: 0.78; }
-      45% { transform: scale(1.09, 1.14); opacity: 1; }
+      0%, 100% { transform: scale(1, 1); opacity: 0.72; }
+      45% { transform: scale(1.08, 1.16); opacity: 1; }
     }
-    .body-group { transition: transform 0.5s ease; transform-origin: 170px 108px; }
-    .body-group.posture-sitting { transform: rotate(-18deg) translate(-8px, -10px); }
-    .body-group.posture-lateral { transform: scaleY(0.86) translate(0px, 14px); }
-    .body-group.posture-shock { transform: rotate(8deg) translate(4px, 4px); }
+    .body-group { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 188px 118px; }
+    .body-group.posture-sitting { transform: rotate(-22deg) translate(-12px, -13px); }
+    .body-group.posture-lateral { transform: scaleY(0.88) translate(0px, 11px); }
+    .body-group.posture-shock { transform: rotate(9deg) translate(4px, 3px); }
+    .backrest-group { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 145px 128px; }
+    .backrest-group.sitting { transform: rotate(-22deg) translate(-10px, -10px); }
+
+    .finding-anchor { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
     .finding-pulse { animation: fPulse 1.2s ease-in-out infinite alternate; }
-    @keyframes fPulse { from { opacity: 0.55; } to { opacity: 1; } }
+    @keyframes fPulse { from { opacity: 0.65; } to { opacity: 1; } }
+    .bleed-pulse { transform-box: fill-box; transform-origin: center; animation: bPulse 0.85s ease-in-out infinite alternate; }
+    @keyframes bPulse { from { opacity: 0.55; transform: scale(0.95); } to { opacity: 1; transform: scale(1.08); } }
 
     .scene-status { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; }
     .status-line { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #111823; border: 1px solid #1e293b; border-radius: 8px; padding: 6px 8px; }
@@ -237,7 +242,7 @@
       <div class="card">
         <h2>事案対応シミュレーション設定（2段階選択方式）</h2>
         <p class="muted" style="margin:0 0 10px;">
-          各ステップで「① 必要な観察を選択して確定」→「② 現場モニターの所見レイヤーと照合しつつ処置を選択」→「③ 再評価ループ」の順に進みます。
+          各ステップで「① 必要な観察を選択して確定」→「② 体位追従SVG現場モニターと照合しつつ処置を選択」→「③ 再評価ループ」の順に進みます。
         </p>
         <div class="row" style="justify-content:space-between;">
           <div class="mode-pills" id="modePills">
@@ -280,53 +285,139 @@
         <h2 id="mPrompt" style="font-size:1.08rem; margin:6px 0 2px;">--</h2>
         <p id="mContext" class="muted" style="margin:0;">--</p>
 
-        <!-- SVG 現場モニター -->
+        <!-- 体位追従SVG 現場モニター -->
         <div class="scene-monitor">
           <div class="scene-svg-wrap" id="sceneSvgWrap">
             <div class="scene-caption" id="svgSceneLabel">現場モニター</div>
             <div class="scene-posture-badge" id="svgPostureBadge">体位: 仰臥位</div>
-            <svg id="patientSvg" viewBox="0 0 360 158" xmlns="http://www.w3.org/2000/svg" aria-label="患者状態SVGモニター">
-              <!-- ストレッチャー／床 -->
-              <line x1="24" y1="126" x2="336" y2="126" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
-              <line x1="65" y1="126" x2="55" y2="148" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>
-              <line x1="295" y1="126" x2="305" y2="148" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>
+            <svg id="patientSvg" viewBox="0 0 420 192" xmlns="http://www.w3.org/2000/svg" aria-label="体位追従患者状態SVGモニター">
+              <defs>
+                <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#e2b89b" id="skinStop1"/>
+                  <stop offset="100%" stop-color="#c49478" id="skinStop2"/>
+                </linearGradient>
+                <linearGradient id="lungGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.34"/>
+                  <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.16"/>
+                  <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.34"/>
+                </linearGradient>
+                <radialGradient id="beaconGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#ef4444" stop-opacity="0.35"/>
+                  <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+                </radialGradient>
+              </defs>
 
-              <!-- 患者グループ（体位クラスで回転/遷移） -->
+              <rect id="layerAlarmGlow" x="0" y="0" width="420" height="192" fill="url(#beaconGlow)" class="hidden finding-pulse"/>
+
+              <g id="stretcherLayer">
+                <g id="backrestGroup" class="backrest-group">
+                  <line x1="88" y1="142" x2="148" y2="142" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+                </g>
+                <line x1="42" y1="142" x2="386" y2="142" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
+                <line x1="56" y1="142" x2="372" y2="142" stroke="#1e293b" stroke-width="2" stroke-dasharray="6 4"/>
+                <path d="M158,129 L322,129 M158,129 L158,142 M240,129 L240,142 M322,129 L322,142" stroke="#64748b" stroke-width="2" fill="none"/>
+                <line x1="86" y1="142" x2="76" y2="172" stroke="#334155" stroke-width="4.5" stroke-linecap="round"/>
+                <line x1="342" y1="142" x2="352" y2="172" stroke="#334155" stroke-width="4.5" stroke-linecap="round"/>
+                <circle cx="75" cy="176" r="6" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+                <circle cx="353" cy="176" r="6" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
+              </g>
+
               <g id="bodyGroup" class="body-group">
-                <!-- 頭部 -->
-                <circle cx="96" cy="94" r="19" fill="#1e293b" stroke="#64748b" stroke-width="2.5"/>
-                <!-- 頸椎カラーレイヤー -->
-                <rect id="layerCollar" x="112" y="84" width="11" height="24" rx="4" fill="#f59e0b" opacity="0.9" class="hidden"/>
-                <!-- 酸素マスクレイヤー -->
-                <path id="layerO2" d="M84,89 L70,96 L84,104 Z" fill="rgba(34,211,238,0.45)" stroke="#22d3ee" stroke-width="1.8" class="hidden"/>
-                <!-- 体幹 -->
-                <rect x="120" y="80" width="96" height="40" rx="14" fill="#1e293b" stroke="#64748b" stroke-width="2.5"/>
-                <!-- 胸郭・呼吸アニメーション -->
-                <ellipse id="chestBreath" class="chest-breath" cx="156" cy="97" rx="22" ry="13" fill="rgba(34,211,238,0.24)" stroke="#22d3ee" stroke-width="2"/>
-                <!-- 下肢 -->
-                <path d="M214,90 L292,98 L302,112 L214,112 Z" fill="#1e293b" stroke="#64748b" stroke-width="2.5" stroke-linejoin="round"/>
+                <path d="M88,96 C92,80 118,78 128,92 C132,100 130,112 122,118 L92,118 Z" fill="#334155" opacity="0.65"/>
+                <ellipse cx="109" cy="104" rx="19" ry="16" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.8"/>
+                <ellipse cx="111" cy="108" rx="3.5" ry="5.5" fill="#b8866a" stroke="#7c5b48" stroke-width="1"/>
+                <g id="faceDetails">
+                  <line id="eyeLine" x1="94" y1="102" x2="103" y2="102" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+                  <circle id="eyeDot" cx="98.5" cy="102" r="1.8" fill="#0f172a"/>
+                  <path id="mouthLine" d="M93,112 Q98,113 103,112" stroke="#7c2d12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                </g>
+
+                <path d="M123,112 L142,108 L144,128 L123,124 Z" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.5"/>
+                <path d="M140,100 C168,94 212,96 240,105 C246,108 246,129 238,133 C208,138 168,138 140,131 Z" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.8"/>
+                <path d="M158,107 Q166,119 158,130 M170,106 Q178,119 170,131 M182,106 Q190,119 182,131" stroke="#7c5b48" stroke-width="1.1" opacity="0.5" fill="none"/>
+                <ellipse id="layerPregnancy" cx="218" cy="121" rx="22" ry="15" fill="rgba(226,184,155,0.9)" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="3 2" class="hidden"/>
+
+                <g id="chestBreath" class="chest-breath">
+                  <ellipse cx="174" cy="117" rx="28" ry="14" fill="url(#lungGrad)" stroke="#22d3ee" stroke-width="1.6"/>
+                  <line x1="174" y1="104" x2="174" y2="130" stroke="#22d3ee" stroke-width="1" stroke-dasharray="2 2" opacity="0.7"/>
+                </g>
+
+                <path d="M154,120 L186,131 L218,130" stroke="#94a3b8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                <path d="M154,120 L186,131 L218,130" stroke="url(#skinGrad)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                <circle cx="222" cy="130" r="4.5" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.2"/>
+
+                <path d="M238,114 L306,119 L364,126" stroke="#94a3b8" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                <path d="M238,114 L306,119 L364,126" stroke="#334155" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+                <path d="M364,126 L378,132 L376,140 L356,139 Z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+
+                <g id="layerBurn" class="hidden finding-pulse">
+                  <ellipse cx="103" cy="104" rx="11" ry="11" fill="rgba(239,68,68,0.45)" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="2 2"/>
+                  <path d="M144,102 C168,98 196,100 206,109 L204,132 L144,130 Z" fill="rgba(239,68,68,0.34)" stroke="#fb923c" stroke-width="1.6"/>
+                  <path d="M156,121 L196,131" stroke="#f97316" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
+                </g>
+
+                <g id="layerAnisocoria" class="hidden finding-pulse">
+                  <circle cx="98.5" cy="102" r="2.2" fill="#22d3ee"/>
+                  <circle cx="105" cy="98" r="5.5" fill="none" stroke="#ef4444" stroke-width="1.8"/>
+                  <circle cx="105" cy="98" r="2.6" fill="#ef4444"/>
+                </g>
+
+                <g id="layerBleedLeg" class="hidden bleed-pulse">
+                  <ellipse cx="292" cy="119" rx="14" ry="8" fill="rgba(220,38,38,0.68)" stroke="#fecaca" stroke-width="1.3"/>
+                  <circle cx="304" cy="130" r="4" fill="#ef4444"/>
+                  <circle cx="312" cy="138" r="3" fill="#dc2626"/>
+                </g>
+                <g id="layerBleedOb" class="hidden bleed-pulse">
+                  <ellipse cx="238" cy="132" rx="12" ry="6" fill="rgba(220,38,38,0.65)" stroke="#fecaca" stroke-width="1.2"/>
+                  <circle cx="246" cy="140" r="3.5" fill="#ef4444"/>
+                </g>
+
+                <path id="layerCollar" d="M126,99 L143,99 L146,132 L125,129 Z" fill="#f59e0b" fill-opacity="0.78" stroke="#fef08a" stroke-width="1.5" class="hidden"/>
+                <g id="layerO2" class="hidden">
+                  <path d="M92,98 L77,106 L92,117 Z" fill="rgba(34,211,238,0.45)" stroke="#22d3ee" stroke-width="1.8"/>
+                  <path d="M77,106 C62,112 58,132 74,140" stroke="#22d3ee" stroke-width="1.6" fill="none" stroke-dasharray="3 2"/>
+                </g>
+                <g id="layerEcgPads" class="hidden">
+                  <circle cx="163" cy="111" r="3.2" fill="#ef4444"/>
+                  <circle cx="185" cy="111" r="3.2" fill="#f59e0b"/>
+                  <circle cx="176" cy="126" r="3.2" fill="#10b981"/>
+                </g>
               </g>
 
-              <!-- 観察確定後の所見レイヤー -->
-              <g id="layerFindingNeuro" class="hidden finding-pulse">
-                <circle cx="96" cy="62" r="11" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" stroke-width="1.8"/>
-                <text x="96" y="66" font-size="9" font-weight="800" fill="#fcd34d" text-anchor="middle">神経</text>
+              <!-- 観察確定後の所見レイヤー（体位座標追従＋衝突回避） -->
+              <g id="layerFindingNeuro" class="hidden finding-anchor">
+                <g class="finding-pulse">
+                  <circle cx="109" cy="64" r="13" fill="rgba(245,158,11,0.22)" stroke="#f59e0b" stroke-width="1.8"/>
+                  <circle cx="105" cy="64" r="3" fill="#fef08a"/>
+                  <circle cx="114" cy="64" r="5" fill="none" stroke="#ef4444" stroke-width="1.8"/>
+                  <rect x="64" y="34" width="90" height="16" rx="5" fill="rgba(15,23,42,0.88)" stroke="#f59e0b" stroke-width="1.2"/>
+                  <text x="109" y="45" font-size="8.5" font-weight="800" fill="#fcd34d" text-anchor="middle" id="neuroBadgeText">神経・瞳孔</text>
+                </g>
               </g>
-              <g id="layerFindingChest" class="hidden finding-pulse">
-                <circle cx="156" cy="58" r="11" fill="rgba(239,68,68,0.22)" stroke="#ef4444" stroke-width="1.8"/>
-                <text x="156" y="62" font-size="9" font-weight="800" fill="#fca5a5" text-anchor="middle">肺/胸</text>
+              <g id="layerFindingChest" class="hidden finding-anchor">
+                <g class="finding-pulse">
+                  <rect x="148" y="48" width="84" height="19" rx="6" fill="rgba(239,68,68,0.24)" stroke="#ef4444" stroke-width="1.5"/>
+                  <text x="190" y="61" font-size="8.5" font-weight="800" fill="#fca5a5" text-anchor="middle" id="chestBadgeText">肺野・呼吸音</text>
+                  <path d="M190,69 L190,94" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="3 2"/>
+                </g>
               </g>
-              <g id="layerFindingBp" class="hidden finding-pulse">
-                <rect x="176" y="130" width="58" height="18" rx="6" fill="rgba(245,158,11,0.2)" stroke="#f59e0b" stroke-width="1.4"/>
-                <text x="205" y="142" font-size="8.5" font-weight="800" fill="#fcd34d" text-anchor="middle">BP/脈拍差</text>
+              <g id="layerFindingBp" class="hidden finding-anchor">
+                <g class="finding-pulse">
+                  <rect x="206" y="152" width="92" height="19" rx="6" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.5"/>
+                  <text x="252" y="165" font-size="8.5" font-weight="800" fill="#fcd34d" text-anchor="middle">左右血圧・脈拍差</text>
+                </g>
               </g>
-              <g id="layerFindingGlucose" class="hidden finding-pulse">
-                <rect x="44" y="130" width="54" height="18" rx="6" fill="rgba(34,211,238,0.2)" stroke="#22d3ee" stroke-width="1.4"/>
-                <text x="71" y="142" font-size="8.5" font-weight="800" fill="#67e8f9" text-anchor="middle">血糖確認</text>
+              <g id="layerFindingGlucose" class="hidden finding-anchor">
+                <g class="finding-pulse">
+                  <rect x="30" y="152" width="82" height="19" rx="6" fill="rgba(34,211,238,0.24)" stroke="#22d3ee" stroke-width="1.5"/>
+                  <text x="71" y="165" font-size="8.5" font-weight="800" fill="#67e8f9" text-anchor="middle">血糖・SAMPLE</text>
+                </g>
               </g>
-              <g id="layerFindingScene" class="hidden finding-pulse">
-                <rect x="242" y="18" width="98" height="20" rx="6" fill="rgba(16,185,129,0.2)" stroke="#10b981" stroke-width="1.4"/>
-                <text x="291" y="31" font-size="8.5" font-weight="800" fill="#6ee7b7" text-anchor="middle">現場環境・情報確認</text>
+              <g id="layerFindingScene" class="hidden finding-anchor">
+                <g class="finding-pulse">
+                  <rect x="284" y="28" width="124" height="20" rx="6" fill="rgba(16,185,129,0.24)" stroke="#10b981" stroke-width="1.5"/>
+                  <text x="346" y="41" font-size="8.5" font-weight="800" fill="#6ee7b7" text-anchor="middle" id="sceneBadgeText">現場環境・外傷情報</text>
+                </g>
               </g>
             </svg>
           </div>
@@ -336,11 +427,15 @@
               <strong id="svgRrInfo">-- /min</strong>
             </div>
             <div class="status-line">
+              <span class="muted">意識・顔貌（JCS）</span>
+              <strong id="svgJcsInfo">--</strong>
+            </div>
+            <div class="status-line">
               <span class="muted">処置レイヤー</span>
               <strong id="svgTxInfo">未実施</strong>
             </div>
             <div class="status-line" style="flex-direction:column; align-items:flex-start;">
-              <span class="muted">開示済み所見レイヤー</span>
+              <span class="muted">開示済み所見・局所描画</span>
               <div class="status-chips" id="svgFindingChips">
                 <span class="chip">観察確定前（非表示）</span>
               </div>
@@ -552,11 +647,11 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const STORAGE_HISTORY = "ems_hud_history_v6";
-    const STORAGE_CUSTOM = "ems_hud_custom_cases_v6";
-    const STORAGE_RISK_OVERRIDES = "ems_hud_risk_overrides_v6";
-    const STORAGE_OBS_GLOBAL_MAX = "ems_hud_obs_global_max_v6";
-    const STORAGE_OBS_CASE_MAX = "ems_hud_obs_case_max_v6";
+    const STORAGE_HISTORY = "ems_hud_history_v9";
+    const STORAGE_CUSTOM = "ems_hud_custom_cases_v9";
+    const STORAGE_RISK_OVERRIDES = "ems_hud_risk_overrides_v9";
+    const STORAGE_OBS_GLOBAL_MAX = "ems_hud_obs_global_max_v9";
+    const STORAGE_OBS_CASE_MAX = "ems_hud_obs_case_max_v9";
 
     const OBS_DEFS = [
       { key: "neuro", label: "瞳孔・神経所見" },
@@ -565,6 +660,38 @@
       { key: "chest", label: "呼吸音・胸部" },
       { key: "scene", label: "現場環境・資機材" }
     ];
+
+    /* 体位別の所見レイヤー座標追従テーブル（衝突回避込み） */
+    const POSTURE_OFFSETS = {
+      supine: {
+        neuro:   { x: 0,   y: 0 },
+        chest:   { x: 0,   y: 0 },
+        bp_diff: { x: 0,   y: 0 },
+        glucose: { x: 0,   y: 0 },
+        scene:   { x: 0,   y: 0 }
+      },
+      sitting: {
+        neuro:   { x: 4,   y: -12 },
+        chest:   { x: -16, y: 12 },
+        bp_diff: { x: -12, y: -14 },
+        glucose: { x: 4,   y: -8 },
+        scene:   { x: -8,  y: 4 }
+      },
+      lateral: {
+        neuro:   { x: 0,   y: 8 },
+        chest:   { x: 0,   y: 12 },
+        bp_diff: { x: 0,   y: -8 },
+        glucose: { x: 0,   y: -8 },
+        scene:   { x: 0,   y: 12 }
+      },
+      shock: {
+        neuro:   { x: 4,   y: 4 },
+        chest:   { x: 4,   y: 4 },
+        bp_diff: { x: 10,  y: -12 },
+        glucose: { x: 0,   y: 2 },
+        scene:   { x: 0,   y: 0 }
+      }
+    };
 
     const DEFAULT_RISK_CONFIG = { baseSuddenProb: 0.15, timeRatePerMin: 0.15, obsRatePerCount: 0.06, maxProb: 0.85 };
 
@@ -713,20 +840,36 @@
       elapsedSec: 0, timeLimit: 180, timerId: null,
       pendingOption: null, reassessTimer: null,
       refOpenedCount: 0, suddenTriggered: false, suddenWaveMode: null,
-      posture: "supine", hasO2: false, hasCollar: false,
+      posture: "supine", hasO2: false, hasCollar: false, hasEcgPads: false,
       lastResult: null, prevView: "viewHome"
     };
 
-    /* SVG 現場モニター更新 */
+    /* 体位追従＋衝突回避付きSVG更新 */
+    function applyFindingOffsets(postureKey, showChest, showScene) {
+      const base = POSTURE_OFFSETS[postureKey] || POSTURE_OFFSETS.supine;
+      const chestShiftX = (showChest && showScene && postureKey === "supine") ? -14 : 0;
+      const map = {
+        layerFindingNeuro:   { x: base.neuro.x, y: Math.max(-24, base.neuro.y) },
+        layerFindingChest:   { x: base.chest.x + chestShiftX, y: base.chest.y },
+        layerFindingBp:      { x: base.bp_diff.x, y: base.bp_diff.y },
+        layerFindingGlucose: { x: base.glucose.x, y: base.glucose.y },
+        layerFindingScene:   { x: base.scene.x, y: Math.max(-18, base.scene.y) }
+      };
+      Object.entries(map).forEach(([id, pt]) => {
+        const el = $(id);
+        if (el) el.setAttribute("transform", `translate(${pt.x}, ${pt.y})`);
+      });
+    }
+
     function updateSceneMonitor() {
       const v = state.vitals;
       const bodyGroup = $("bodyGroup");
+      const backrest = $("backrestGroup");
       const chest = $("chestBreath");
       const svgWrap = $("sceneSvgWrap");
-
+      const caseId = state.activeCase ? state.activeCase.id : "";
       if (!v) return;
 
-      // RR連動の呼吸周期（60 / rr 秒）
       const rr = Math.max(0, Number(v.rr || 0));
       if (rr <= 0) {
         chest.classList.add("stopped");
@@ -738,27 +881,42 @@
         $("svgRrInfo").textContent = `${rr} /min（周期 ${dur.toFixed(1)}s）`;
       }
 
-      // 体位切替
+      const jcsStr = String(v.jcs || "1");
+      const isComa = ["100", "200", "300"].includes(jcsStr);
+      const isDrowsy = ["10", "20", "30"].includes(jcsStr);
+      $("eyeDot").classList.toggle("hidden", isComa || isDrowsy);
+      $("eyeLine").setAttribute("y1", isComa ? "104" : "102");
+      $("eyeLine").setAttribute("y2", isComa ? "104" : "102");
+      $("mouthLine").setAttribute("d", isComa ? "M93,113 L103,113" : isDrowsy ? "M94,113 Q98,111 102,113" : "M93,112 Q98,114 103,112");
+      $("svgJcsInfo").textContent = isComa ? `JCS ${jcsStr}（閉眼・反応低下）` : isDrowsy ? `JCS ${jcsStr}（傾眠・刺激反応）` : `JCS ${jcsStr}（覚醒）`;
+
+      const hypoxic = Number(v.spo2 || 100) < 90 || Boolean(state.suddenWaveMode);
+      $("skinStop1").setAttribute("stop-color", hypoxic ? "#b899a8" : "#e2b89b");
+      $("skinStop2").setAttribute("stop-color", hypoxic ? "#8c7288" : "#c49478");
+
       bodyGroup.className = "body-group";
+      backrest.className = "backrest-group";
       let postureLabel = "仰臥位";
-      if (state.posture === "sitting") { bodyGroup.classList.add("posture-sitting"); postureLabel = "起座位／座位"; }
+      if (state.posture === "sitting") { bodyGroup.classList.add("posture-sitting"); backrest.classList.add("sitting"); postureLabel = "起座位／座位"; }
       else if (state.posture === "lateral") { bodyGroup.classList.add("posture-lateral"); postureLabel = "側臥位"; }
       else if (state.posture === "shock") { bodyGroup.classList.add("posture-shock"); postureLabel = "下肢挙上（ショック体位）"; }
       $("svgPostureBadge").textContent = `体位: ${postureLabel}`;
 
-      // 処置レイヤー
+      $("layerPregnancy").classList.toggle("hidden", caseId !== "c20");
       $("layerO2").classList.toggle("hidden", !state.hasO2);
       $("layerCollar").classList.toggle("hidden", !state.hasCollar);
+      $("layerEcgPads").classList.toggle("hidden", !state.hasEcgPads);
       const txs = [];
       if (state.hasO2) txs.push("酸素マスク");
-      if (state.hasCollar) txs.push("頸椎保護");
+      if (state.hasCollar) txs.push("頸椎カラー");
+      if (state.hasEcgPads) txs.push("ECG電極");
       $("svgTxInfo").textContent = txs.length ? txs.join(" / ") : "未実施";
 
-      // 急変時の赤枠
-      svgWrap.classList.toggle("alarm", Boolean(state.suddenWaveMode));
-      $("svgSceneLabel").textContent = state.suddenWaveMode ? "⚠ 急変アラート" : `現場モニター（${state.activeCase ? state.activeCase.category : ""}）`;
+      const hasAlarm = Boolean(state.suddenWaveMode);
+      svgWrap.classList.toggle("alarm", hasAlarm);
+      $("layerAlarmGlow").classList.toggle("hidden", !hasAlarm);
+      $("svgSceneLabel").textContent = hasAlarm ? "⚠ 急変アラート" : `体位追従モニター（${state.activeCase ? state.activeCase.category : ""}）`;
 
-      // 観察確定後の所見レイヤー（未確定時は非表示）
       const showNeuro = state.obsConfirmed && state.selectedObs.has("neuro");
       const showChest = state.obsConfirmed && state.selectedObs.has("chest");
       const showBp = state.obsConfirmed && state.selectedObs.has("bp_diff");
@@ -771,16 +929,37 @@
       $("layerFindingGlucose").classList.toggle("hidden", !showGlu);
       $("layerFindingScene").classList.toggle("hidden", !showScene);
 
+      applyFindingOffsets(state.posture, showChest, showScene);
+
+      const showAnisocoria = showNeuro && caseId === "c12";
+      const showBurn = state.obsConfirmed && (showChest || showScene) && caseId === "c13";
+      const showBleedLeg = state.obsConfirmed && (showScene || showBp) && caseId === "c14";
+      const showBleedOb = state.obsConfirmed && (showScene || showBp) && caseId === "c20";
+
+      $("layerAnisocoria").classList.toggle("hidden", !showAnisocoria);
+      $("layerBurn").classList.toggle("hidden", !showBurn);
+      $("layerBleedLeg").classList.toggle("hidden", !showBleedLeg);
+      $("layerBleedOb").classList.toggle("hidden", !showBleedOb);
+
+      $("neuroBadgeText").textContent = showAnisocoria ? "瞳孔不同(R>L)" : "神経・瞳孔";
+      $("chestBadgeText").textContent = showBurn ? "熱傷・気道所見" : "肺野・呼吸音";
+      $("sceneBadgeText").textContent = showBleedLeg ? "大腿開放出血" : showBleedOb ? "性器/下腹出血" : "現場環境・外傷情報";
+
       const chipsEl = $("svgFindingChips");
       if (!state.obsConfirmed) {
         chipsEl.innerHTML = `<span class="chip">観察確定前（非表示）</span>`;
       } else {
         const expected = (state.activeCase.steps[state.stepIdx] && state.activeCase.steps[state.stepIdx].stepObs) || state.activeCase.relevantObs || [];
         const labelOf = (k) => (OBS_DEFS.find(d => d.key === k) || { label: k }).label;
-        chipsEl.innerHTML = Array.from(state.selectedObs).map(k => {
+        const chips = Array.from(state.selectedObs).map(k => {
           const isExp = expected.includes(k);
           return `<span class="chip ${isExp ? "ok" : "warn"}">${labelOf(k)}</span>`;
-        }).join("") || `<span class="chip">選択なし</span>`;
+        });
+        if (showAnisocoria) chips.push(`<span class="chip crit">瞳孔不同</span>`);
+        if (showBurn) chips.push(`<span class="chip crit">熱傷範囲(顔面/体幹)</span>`);
+        if (showBleedLeg) chips.push(`<span class="chip crit">大腿出血</span>`);
+        if (showBleedOb) chips.push(`<span class="chip crit">産科出血</span>`);
+        chipsEl.innerHTML = chips.join("") || `<span class="chip">選択なし</span>`;
       }
     }
 
@@ -791,6 +970,7 @@
       else if (t.includes("下肢挙上")) state.posture = "shock";
       if (t.includes("酸素") || t.includes("補助換気")) state.hasO2 = true;
       if (t.includes("頸椎保護")) state.hasCollar = true;
+      if (t.includes("心電図")) state.hasEcgPads = true;
       updateSceneMonitor();
     }
 
@@ -940,7 +1120,7 @@
       state.unneededObsTotal = 0; state.missedObsTotal = 0; state.checksDone = new Set();
       state.vitals = { ...c.vitals }; state.logs = []; state.refOpenedCount = 0;
       state.suddenTriggered = false; state.suddenWaveMode = null; state.pendingOption = null;
-      state.posture = "supine"; state.hasO2 = false; state.hasCollar = false;
+      state.posture = "supine"; state.hasO2 = false; state.hasCollar = false; state.hasEcgPads = false;
       $("sbarMemo").value = "";
       $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常";
       showView("viewMission");
