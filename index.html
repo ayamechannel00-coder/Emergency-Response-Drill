@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>救急想定訓練シミュレーター｜Tactical Mission HUD</title>
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #131a23;
+      --panel-2: #19222e;
+      --border: #263345;
+      --text: #e6edf5;
+      --muted: #8fa3b8;
+      --cyan: #22d3ee;
+      --cyan-dim: rgba(34, 211, 238, 0.14);
+      --amber: #f59e0b;
+      --amber-dim: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-dim: rgba(239, 68, 68, 0.18);
+      --green: #10b981;
+      --green-dim: rgba(16, 185, 129, 0.15);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; line-height: 1.5; }
+    button, input, textarea, select { font-family: inherit; color: inherit; }
+
+    /* ===== Sticky Mission HUD ===== */
+    .hud {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(11, 15, 20, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px 10px;
+    }
+    .hud.critical { border-bottom-color: var(--red); animation: hudFlash 1s infinite alternate; }
+    @keyframes hudFlash {
+      from { background: rgba(11, 15, 20, 0.96); }
+      to { background: rgba(68, 16, 20, 0.92); }
+    }
+    .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.95rem; letter-spacing: 0.03em; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+      background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(34,211,238,0.35);
+    }
+    .badge.red { background: var(--red-dim); color: #fca5a5; border-color: rgba(239,68,68,0.5); }
+    .badge.amber { background: var(--amber-dim); color: #fcd34d; border-color: rgba(245,158,11,0.5); }
+    .badge.green { background: var(--green-dim); color: #6ee7b7; border-color: rgba(16,185,129,0.5); }
+
+    .hud-actions { display: flex; align-items: center; gap: 6px; }
+    .timer-box {
+      font-variant-numeric: tabular-nums; font-weight: 800; font-size: 0.95rem;
+      padding: 3px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
+      color: var(--cyan);
+    }
+    .timer-box.warn { color: var(--amber); border-color: var(--amber); }
+    .timer-box.danger { color: #fca5a5; border-color: var(--red); background: var(--red-dim); }
+
+    .progress-wrap { margin-top: 6px; height: 5px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), #38bdf8); transition: width 0.3s ease; }
+
+    .vitals-strip {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 8px;
+    }
+    @media (max-width: 640px) { .vitals-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .vital {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 4px 6px; text-align: center;
+    }
+    .vital.warn { border-color: var(--amber); background: var(--amber-dim); }
+    .vital.crit { border-color: var(--red); background: var(--red-dim); }
+    .vital-lbl { font-size: 0.65rem; color: var(--muted); font-weight: 700; letter-spacing: 0.04em; }
+    .vital-val { font-size: 0.88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    /* ===== Layout ===== */
+    .container { max-width: 980px; margin: 0 auto; padding: 14px 12px 60px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 12px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+    .card h3 { margin: 12px 0 6px; font-size: 0.92rem; color: var(--cyan); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text); font-weight: 700; font-size: 0.88rem;
+      cursor: pointer; transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { border-color: var(--cyan); }
+    .btn:active { transform: scale(0.98); }
+    .btn.primary { background: #0e7490; border-color: var(--cyan); color: #fff; }
+    .btn.primary:hover { background: #0891b2; }
+    .btn.danger { background: rgba(185,28,28,0.25); border-color: var(--red); color: #fecaca; }
+    .btn.sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 700px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .mode-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--panel-2); font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .pill.active { background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan); }
+
+    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+    .input, textarea, select {
+      background: #0d131b; border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; font-size: 0.88rem; width: 100%;
+    }
+    .input:focus, textarea:focus, select:focus { outline: none; border-color: var(--cyan); }
+
+    .case-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }
+    .case-item {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+      transition: border-color 0.15s ease, transform 0.08s ease;
+    }
+    .case-item:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .case-title { font-weight: 800; font-size: 0.95rem; }
+    .case-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* ===== Action Cards (A/B/C/D) ===== */
+    .options { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 12px; }
+    .opt-card {
+      display: flex; align-items: flex-start; gap: 12px; text-align: left;
+      width: 100%; padding: 14px; border-radius: 14px;
+      background: var(--panel-2); border: 1.5px solid var(--border);
+      cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .opt-card:hover { border-color: var(--cyan); background: #1d2836; }
+    .opt-key {
+      flex: 0 0 34px; height: 34px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 1rem;
+      background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(34,211,238,0.4);
+    }
+    .opt-text { font-size: 0.94rem; font-weight: 700; line-height: 1.45; }
+
+    .event-banner {
+      background: var(--red-dim); border: 1.5px solid var(--red); border-radius: 12px;
+      padding: 12px; margin-bottom: 12px;
+    }
+    .event-banner strong { color: #fca5a5; }
+
+    .feedback-box {
+      padding: 10px 12px; border-radius: 10px; margin-top: 10px; font-size: 0.88rem;
+      border: 1px solid var(--border); background: #0f1620;
+    }
+    .feedback-box.ok { border-color: var(--green); background: var(--green-dim); }
+    .feedback-box.ng { border-color: var(--red); background: var(--red-dim); }
+
+    /* ===== Checklist & Tabs ===== */
+    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .rank-badge {
+      width: 64px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+      font-size: 2rem; font-weight: 900; background: var(--cyan-dim); color: var(--cyan); border: 2px solid var(--cyan);
+    }
+    .check-row { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 0.86rem; }
+    .tl-item { padding: 10px; border-left: 3px solid var(--cyan); background: var(--panel-2); border-radius: 8px; margin-bottom: 8px; font-size: 0.86rem; }
+    .tl-item.ng { border-left-color: var(--red); }
+
+    /* ===== Drawer (Protocol Reference) ===== */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 60; display: none;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 94vw);
+      background: #0f151d; border-left: 1px solid var(--border); z-index: 70;
+      padding: 16px; overflow-y: auto; transform: translateX(100%); transition: transform 0.22s ease;
+    }
+    .drawer.open { transform: translateX(0); }
+    .ref-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 6px 0 14px; }
+    .ref-table th, .ref-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+    .ref-table th { background: var(--panel-2); color: var(--cyan); }
+
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #0e7490; color: #fff; padding: 8px 16px; border-radius: 999px;
+      font-weight: 700; font-size: 0.84rem; z-index: 90; display: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+
+  <!-- ===== Sticky HUD Header ===== -->
+  <header class="hud" id="hud">
+    <div class="hud-top">
+      <div class="brand">
+        <span>🚑 EMS想定訓練 HUD</span>
+        <span class="badge" id="hudModeBadge">通常</span>
+        <span class="badge red hidden" id="hudAlertBadge">CRITICAL ALERT</span>
+      </div>
+      <div class="hud-actions">
+        <div class="timer-box" id="timerBox">00:00</div>
+        <button class="btn sm" id="btnRef">参照</button>
+        <button class="btn sm" id="btnInstructor">指導者</button>
+        <button class="btn sm hidden" id="btnAbort">中断</button>
+      </div>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    <div class="vitals-strip" id="vitalsStrip">
+      <div class="vital" id="v-hr"><div class="vital-lbl">HR (bpm)</div><div class="vital-val">--</div></div>
+      <div class="vital" id="v-bp"><div class="vital-lbl">BP (mmHg)</div><div class="vital-val">--/--</div></div>
+      <div class="vital" id="v-spo2"><div class="vital-lbl">SpO2 (%)</div><div class="vital-val">--</div></div>
+      <div class="vital" id="v-rr"><div class="vital-lbl">RR (/min)</div><div class="vital-val">--</div></div>
+      <div class="vital" id="v-jcs"><div class="vital-lbl">JCS</div><div class="vital-val">--</div></div>
+      <div class="vital" id="v-bt"><div class="vital-lbl">BT (℃)</div><div class="vital-val">--</div></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ===== HOME VIEW ===== -->
+    <section id="viewHome">
+      <div class="card">
+        <h2>事案対応シミュレーション設定</h2>
+        <p class="muted" style="margin:0 0 10px;">
+          若手救命士・救急隊員向けの分岐型想定訓練です。全20症例（内因性・外傷・ショック・環境・中毒・小児・産科）と確率発生の急変イベントに対応しています。
+        </p>
+        <div class="row" style="justify-content:space-between;">
+          <div class="mode-pills" id="modePills">
+            <button class="pill active" data-mode="normal">通常モード</button>
+            <button class="pill" data-mode="timeattack">タイムアタック（3分）</button>
+            <button class="pill" data-mode="exam">試験モード（参照記録あり）</button>
+          </div>
+          <button class="btn primary" id="btnRandom">🎲 ランダム出場</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">症例選択（全<span id="caseCount">20</span>症例）</h2>
+          <button class="btn sm" id="btnShowHistory">訓練履歴</button>
+        </div>
+        <div class="filter-bar">
+          <div class="mode-pills" id="catPills">
+            <button class="pill active" data-cat="all">すべて</button>
+            <button class="pill" data-cat="内因性">内因性</button>
+            <button class="pill" data-cat="外傷・熱傷">外傷・熱傷</button>
+            <button class="pill" data-cat="ショック・環境・中毒">ショック・環境・中毒</button>
+            <button class="pill" data-cat="小児・産科">小児・産科</button>
+          </div>
+          <input class="input" id="searchInput" placeholder="キーワード検索（例：胸痛、アナフィラキシー、小児、熱傷…）" style="max-width:340px;" />
+        </div>
+        <div class="case-grid" id="caseGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===== ACTIVE MISSION VIEW ===== -->
+    <section id="viewMission" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <div class="row">
+            <span class="badge" id="mCategory">--</span>
+            <span class="badge amber" id="mStepBadge">STEP 1/3</span>
+          </div>
+          <span class="muted" id="mTitle">--</span>
+        </div>
+        <div id="eventBanner" class="event-banner hidden"></div>
+        <h2 id="mPrompt" style="font-size:1.08rem; margin-top:6px;">--</h2>
+        <p id="mContext" class="muted" style="margin:4px 0 0;">--</p>
+        <div class="options" id="mOptions"></div>
+        <div id="mFeedback" class="feedback-box hidden"></div>
+      </div>
+
+      <div class="card">
+        <h3>無線連絡・引継ぎメモ（SBAR / MIST）</h3>
+        <textarea id="sbarMemo" rows="3" placeholder="例）S: 62歳男性、持続する胸痛 B: 高血圧既往 A: BP 88/54, SpO2 91%, ACS疑い R: 酸素投与・12誘導確認、PCI対応病院収容要請"></textarea>
+        <div class="muted" style="margin-top:4px;">※終了後の振り返りログおよび共有サマリーに自動で組み込まれます。</div>
+      </div>
+    </section>
+
+    <!-- ===== RESULT VIEW ===== -->
+    <section id="viewResult" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between; align-items:center;">
+          <div class="row" style="gap:14px;">
+            <div class="rank-badge" id="resRank">A</div>
+            <div>
+              <h2 style="margin:0;" id="resTitle">事案対応完了</h2>
+              <div class="muted" id="resMeta">スコア: --点｜経過時間: --</div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn sm primary" id="btnCopySummary">共有テキストコピー</button>
+            <button class="btn sm" id="btnExportJson">JSON保存</button>
+            <button class="btn sm" id="btnBackHome">症例一覧へ</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="tabs" id="resTabs">
+          <button class="pill active" data-tab="summary">サマリー</button>
+          <button class="pill" data-tab="timeline">行動タイムライン</button>
+          <button class="pill" data-tab="checklist">必須チェック項目</button>
+        </div>
+        <div id="tabSummary"></div>
+        <div id="tabTimeline" class="hidden"></div>
+        <div id="tabChecklist" class="hidden"></div>
+      </div>
+    </section>
+
+    <!-- ===== HISTORY VIEW ===== -->
+    <section id="viewHistory" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">訓練履歴（端末内保存）</h2>
+          <div class="row">
+            <button class="btn sm" id="btnExportAllHistory">全履歴JSON出力</button>
+            <button class="btn sm danger" id="btnClearHistory">履歴削除</button>
+            <button class="btn sm" id="btnHistoryBack">戻る</button>
+          </div>
+        </div>
+        <div id="historyList" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- ===== INSTRUCTOR MODE VIEW ===== -->
+    <section id="viewInstructor" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">指導者用（出題者）モード／カスタムシナリオ</h2>
+          <button class="btn sm" id="btnInstBack">戻る</button>
+        </div>
+        <p class="muted">署内オリジナルの想定シナリオをJSONで追加・保存できます。追加したシナリオは一覧に即時反映されます。</p>
+        <textarea id="customJsonInput" rows="10" placeholder='JSON形式のカスタムシナリオを貼り付けてください'></textarea>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn primary sm" id="btnLoadTemplate">テンプレート挿入</button>
+          <button class="btn sm" id="btnSaveCustom">追加・保存</button>
+          <button class="btn sm danger" id="btnResetCustom">カスタム全削除</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== Protocol Reference Drawer ===== -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="refDrawer">
+    <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+      <h2 style="margin:0; font-size:1rem;">プロトコル／基準値クイック参照</h2>
+      <button class="btn sm" id="btnCloseDrawer">閉じる</button>
+    </div>
+    <h3>JCS（ジャパン・コーマ・スケール）</h3>
+    <table class="ref-table">
+      <tr><th>区分</th><th>状態</th></tr>
+      <tr><td>1桁 (1-3)</td><td>覚醒している（1:ほぼ清明 / 2:見当識障害 / 3:氏名言えず）</td></tr>
+      <tr><td>2桁 (10-30)</td><td>刺激で覚醒（10:呼びかけ / 20:大声・揺さぶり / 30:痛み刺激）</td></tr>
+      <tr><td>3桁 (100-300)</td><td>刺激で覚醒しない（100:払いのけ / 200:顔しかめる / 300:無反応）</td></tr>
+    </table>
+    <h3>CPSS（脳卒中プレホスピタル評価）</h3>
+    <table class="ref-table">
+      <tr><th>項目</th><th>異常所見</th></tr>
+      <tr><td>顔面下垂</td><td>片側の口角が下がる・動かない</td></tr>
+      <tr><td>上肢下垂</td><td>閉眼・前挙で片側が10秒以内に落下</td></tr>
+      <tr><td>構音障害</td><td>ろれつ不良・言葉が出ない・不適切</td></tr>
+    </table>
+    <h3>SBAR / MIST</h3>
+    <table class="ref-table">
+      <tr><th>枠組</th><th>確認事項</th></tr>
+      <tr><td>SBAR</td><td>状況(Situation)・背景(Background)・評価(Assessment)・提案(Recommendation)</td></tr>
+      <tr><td>MIST</td><td>受傷機転(Mechanism)・損傷(Injuries)・徴候(Signs)・処置(Treatment)</td></tr>
+    </table>
+    <h3>小児バイタル目安</h3>
+    <table class="ref-table">
+      <tr><th>年齢</th><th>HR</th><th>RR</th><th>sBP</th></tr>
+      <tr><td>乳児</td><td>100-160</td><td>30-50</td><td>&ge;70</td></tr>
+      <tr><td>幼児</td><td>90-140</td><td>24-34</td><td>&ge;70+2×歳</td></tr>
+      <tr><td>学童</td><td>75-120</td><td>18-26</td><td>&ge;90</td></tr>
+    </table>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    /* ========= 全20症例データ定義 ========= */
+    const BASE_CASES = [
+      {
+        id: "c01", category: "内因性", title: "急性冠症候群（ACS）", level: "中級",
+        dispatch: "62歳男性。自宅居間で突然の胸痛と冷汗。",
+        vitals: { hr: 112, sbp: 88, dbp: 54, spo2: 91, rr: 24, jcs: "1", bt: 36.4 },
+        requiredChecks: ["酸素投与", "12誘導心電図", "静脈路・バイタル再評価", "PCI対応病院選定"],
+        suddenEvent: { prob: 0.4, text: "【急変発生】搬送準備中に突然意識消失！モニター上はVT/VF（心室細動）へ移行。", vitalDelta: { hr: 0, sbp: 0, dbp: 0, spo2: 65, rr: 0, jcs: "300" }, fix: "直ちに胸骨圧迫開始・AED/除細動器装着" },
+        steps: [
+          {
+            prompt: "現場接触時の初期対応として最も優先すべきは？",
+            context: "冷汗著明、前胸部圧迫感（NRS 9/10）、末梢冷感あり。",
+            options: [
+              { text: "ABC評価と同時に酸素投与（高流量）と安静臥床を実施", score: 35, ok: true, check: "酸素投与", note: "ショック徴候＋SpO2 91%のため早期酸素投与が妥当。", v: { spo2: 96, hr: 106 } },
+              { text: "まず歩いて救急車まで誘導する", score: -20, ok: false, note: "労作負荷は心筋酸素消費を増大させ急変リスクを高める。", v: { sbp: 76, hr: 128, spo2: 88 } },
+              { text: "既往歴の聴取を10分間続けてから処置する", score: -10, ok: false, note: "処置と並行して聴取を行う必要がある。", v: { spo2: 89 } }
+            ]
+          },
+          {
+            prompt: "次に行う観察・評価として適切な組み合わせは？",
+            context: "酸素投与後、SpO2 96%。胸痛は持続している。",
+            options: [
+              { text: "12誘導心電図記録、左右血圧差確認、発症時刻・抗血栓薬聴取", score: 35, ok: true, check: "12誘導心電図", note: "ST上昇の有無と解離除外が病院選定に直結する。", v: { sbp: 92, dbp: 58 } },
+              { text: "痛み止めを服用させて経過観察", score: -20, ok: false, note: "症状マスクや不適切な対応となる。", v: { sbp: 82 } },
+              { text: "血糖測定のみで搬送先を決める", score: 5, ok: false, note: "重要だが12誘導心電図と解離除外が最優先。", v: {} }
+            ]
+          },
+          {
+            prompt: "収容病院選定・連絡方針として最善は？",
+            context: "II, III, aVF誘導でST上昇。収縮期血圧は90mmHg前後。",
+            options: [
+              { text: "12誘導所見を伝送/報告し、PCI対応可能病院へ迅速搬送", score: 30, ok: true, check: "PCI対応病院選定", note: "Door-to-Balloon時間短縮が予後改善の鍵。", v: { hr: 102, spo2: 97 } },
+              { text: "最寄りの循環器非対応クリニックへ搬送", score: -25, ok: false, note: "転送遅延により予後が悪化する。", v: { sbp: 74, hr: 130 } },
+              { text: "現場で30分以上待機し疼痛自然軽快を待つ", score: -15, ok: false, note: "早期再灌流療法の機会を逃す。", v: { sbp: 78 } }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c02", category: "内因性", title: "うっ血性心不全・肺水腫", level: "中級",
+        dispatch: "78歳女性。夜間からの呼吸苦とピンク色泡沫状痰。",
+        vitals: { hr: 124, sbp: 186, dbp: 108, spo2: 84, rr: 32, jcs: "2", bt: 36.6 },
+        requiredChecks: ["起座位保持", "高濃度酸素投与", "呼吸音聴診", "循環器対応病院選定"],
+        steps: [
+          {
+            prompt: "接触時の体位・酸素投与として最も適切なのは？",
+            context: "起座呼吸、両肺野で粗い断続性ラ音聴取。",
+            options: [
+              { text: "起座位（ファウラー位）を保持し、高濃度酸素投与を開始", score: 35, ok: true, check: "起座位保持", note: "静脈還流軽減と酸素化改善に必須。", v: { spo2: 93, rr: 26 } },
+              { text: "仰臥位にして下肢を挙上する", score: -25, ok: false, note: "前負荷が増大し肺水腫が急速に悪化する。", v: { spo2: 76, rr: 38 } },
+              { text: "様子見でルームエアのまま聴取を続ける", score: -15, ok: false, note: "低酸素血症が進行する。", v: { spo2: 79 } }
+            ]
+          },
+          {
+            prompt: "鑑別・追加観察として重要なのは？",
+            context: "BP 186/108、HR 124。末梢浮腫あり。",
+            options: [
+              { text: "心不全既往・服薬中断・尿量低下を確認し、呼吸音を再聴診", score: 35, ok: true, check: "呼吸音聴診", note: "背景因子と酸素化推移を正確に把握。", v: { spo2: 95, sbp: 174 } },
+              { text: "過換気症候群と断定しペーパーバッグ法を行う", score: -30, ok: false, note: "致命的な低酸素血症を招く禁忌対応。", v: { spo2: 70 } },
+              { text: "大量輸液を想定して準備する", score: -15, ok: false, note: "心不全では原則過剰輸液は回避。", v: {} }
+            ]
+          },
+          {
+            prompt: "病院選定の方針は？",
+            context: "酸素投与後も努力呼吸が残存。",
+            options: [
+              { text: "NPPV/気管挿管および循環器管理が可能な二次・三次医療機関へ", score: 30, ok: true, check: "循環器対応病院選定", note: "早期の陽圧換気対応ができる施設が望ましい。", v: { sbp: 162, rr: 22 } },
+              { text: "在宅診療所へ連絡し帰宅を促す", score: -30, ok: false, note: "緊急入院が必要な状態。", v: {} },
+              { text: "歩かせて搬出する", score: -20, ok: false, note: "心負荷増大で急変リスクあり。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c03", category: "内因性", title: "急性大動脈解離", level: "上級",
+        dispatch: "58歳男性。突然の背部痛（引き裂かれるような痛み）。",
+        vitals: { hr: 108, sbp: 172, dbp: 96, spo2: 96, rr: 22, jcs: "1", bt: 36.5 },
+        requiredChecks: ["左右血圧差測定", "神経所見確認", "愛護的搬送", "心臓血管外科対応施設"],
+        steps: [
+          {
+            prompt: "まず確認すべきバイタル評価は？",
+            context: "「人生で一番痛い背部痛」。痛みが移動する感覚あり。",
+            options: [
+              { text: "両上肢での血圧測定（左右差）および脈拍の左右差・神経脱落所見", score: 40, ok: true, check: "左右血圧差測定", note: "分枝血管閉塞の評価が解離診断の鍵。", v: { sbp: 168 } },
+              { text: "片腕の血圧のみ測り整形外科疾患を疑う", score: -20, ok: false, note: "致命的な見落としにつながる。", v: {} },
+              { text: "座位で背中を強く叩打して痛みを評価", score: -25, ok: false, note: "血圧上昇・破裂リスクを招く。", v: { sbp: 196, hr: 126 } }
+            ]
+          },
+          {
+            prompt: "搬送中の管理で最も重要なのは？",
+            context: "右上肢 172/96、左上肢 124/72。左右差あり。",
+            options: [
+              { text: "愛護的搬送・鎮静（声掛け）・酸素投与・急激な血圧変動の回避", score: 30, ok: true, check: "愛護的搬送", note: "衝撃や不安は解離進展を招く。", v: { hr: 98 } },
+              { text: "急ブレーキを多用しながら最速で走行", score: -15, ok: false, note: "過度なG負荷と精神的ストレスは危険。", v: { sbp: 185 } },
+              { text: "患部を強くマッサージして痛みを和らげる", score: -20, ok: false, note: "禁忌。", v: {} }
+            ]
+          },
+          {
+            prompt: "選定すべき収容先は？",
+            context: "左上下肢の軽度しびれが出現。",
+            options: [
+              { text: "心臓血管外科が常駐し緊急手術可能な施設へ直送", score: 30, ok: true, check: "心臓血管外科対応施設", note: "Stanford A型の可能性も高く緊急手術体制が必須。", v: { spo2: 97 } },
+              { text: "CTのない小規模診療所", score: -30, ok: false, note: "診断・治療不可。", v: {} },
+              { text: "整形外科専門病院", score: -25, ok: false, note: "致命的遅延。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c04", category: "内因性", title: "気管支喘息重積発作", level: "中級",
+        dispatch: "29歳女性。発作が増悪し会話が困難。",
+        vitals: { hr: 132, sbp: 118, dbp: 76, spo2: 86, rr: 34, jcs: "1", bt: 36.8 },
+        requiredChecks: ["酸素投与", "呼吸音（Silent chest評価）", "補助呼吸筋確認", "迅速搬送"],
+        steps: [
+          {
+            prompt: "接触時に特に警戒すべき所見は？",
+            context: "単語ごとの会話。吸気・呼気ともに延長。",
+            options: [
+              { text: "喘鳴が逆に消失する「サイレントチェスト」と酸素化低下", score: 35, ok: true, check: "呼吸音（Silent chest評価）", note: "重度の気流閉塞を示し、呼吸停止寸前の危険サイン。", v: { spo2: 92 } },
+              { text: "喘鳴が聞こえなくなったら回復と判断", score: -30, ok: false, note: "最も危険な誤認。", v: { spo2: 75 } },
+              { text: "熱がないため軽症と判断", score: -20, ok: false, note: "発熱の有無と重症度は無関係。", v: {} }
+            ]
+          },
+          {
+            prompt: "初期対応として適切なのは？",
+            context: "SpO2 86%。陥没呼吸あり。",
+            options: [
+              { text: "楽な体位（座位）保持＋高濃度酸素投与＋迅速搬出", score: 35, ok: true, check: "酸素投与", note: "低酸素解除と早期病院到着が最優先。", v: { spo2: 94, rr: 28 } },
+              { text: "仰臥位で強制的に寝かせる", score: -20, ok: false, note: "呼吸困難を増悪させる。", v: { spo2: 80 } },
+              { text: "深呼吸を10回練習させる", score: -10, ok: false, note: "患者をさらに疲労させる。", v: {} }
+            ]
+          },
+          {
+            prompt: "搬送中の評価で継続すべき項目は？",
+            context: "SpO2 94%まで改善したが、なお頻呼吸。",
+            options: [
+              { text: "意識レベル・呼吸回数・SpO2・補助呼吸筋使用の経時的監視", score: 30, ok: true, check: "迅速搬送", note: "呼吸筋疲労による急変を逃さない。", v: { hr: 122 } },
+              { text: "安心させて観察を終了する", score: -15, ok: false, note: "再増悪のリスクが高い。", v: {} },
+              { text: "水分を大量に飲ませる", score: -15, ok: false, note: "誤嚥・呼吸停止時のリスク。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c05", category: "内因性", title: "緊張性気胸", level: "上級",
+        dispatch: "22歳男性。突然の右胸痛と呼吸困難。顔色不良。",
+        vitals: { hr: 138, sbp: 78, dbp: 48, spo2: 82, rr: 36, jcs: "10", bt: 36.5 },
+        requiredChecks: ["左右呼吸音聴診", "頸静脈怒張・気管偏位確認", "高濃度酸素投与", "三次救急連絡"],
+        steps: [
+          {
+            prompt: "閉塞性ショックを疑う際に確認すべき所見は？",
+            context: "右側胸郭の挙上不良、皮膚湿潤・冷感あり。",
+            options: [
+              { text: "左右呼吸音差、頸静脈怒張、気管の健側（左）偏位", score: 40, ok: true, check: "左右呼吸音聴診", note: "緊張性気胸の典型三徴を素早く確認。", v: { spo2: 88 } },
+              { text: "血糖測定のみで対応を決める", score: -15, ok: false, note: "緊急脱気が必要な状態を見逃す。", v: { sbp: 70 } },
+              { text: "右下にして寝かせる", score: -10, ok: false, note: "まずは酸素化と迅速搬送判断。", v: {} }
+            ]
+          },
+          {
+            prompt: "プレホスピタルでの最優先対応は？",
+            context: "右呼吸音ほぼ消失、頸静脈怒張著明。",
+            options: [
+              { text: "高濃度酸素投与＋Load & Go方針で緊急脱気可能な施設へ最速搬送", score: 35, ok: true, check: "高濃度酸素投与", note: "ショック状態の気胸は1分1秒を争う。", v: { spo2: 91 } },
+              { text: "現場で詳細な生活歴を聴取", score: -25, ok: false, note: "心停止に進行する危険がある。", v: { sbp: 64 } },
+              { text: "胸部を強く圧迫して痛みを和らげる", score: -20, ok: false, note: "禁忌。", v: {} }
+            ]
+          },
+          {
+            prompt: "事前連絡で伝えるべき重要情報は？",
+            context: "搬入まで約6分。",
+            options: [
+              { text: "「右呼吸音消失・ショック・頸静脈怒張」を明示し緊急脱気準備を依頼", score: 25, ok: true, check: "三次救急連絡", note: "受け入れ側の即時介入につながる。", v: { hr: 132 } },
+              { text: "「若い男性の胸痛」とだけ伝える", score: -15, ok: false, note: "緊急度が伝わらない。", v: {} },
+              { text: "到着後に初めて報告する", score: -20, ok: false, note: "準備遅延。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c06", category: "内因性", title: "脳卒中・低血糖鑑別", level: "初級",
+        dispatch: "71歳男性。家族が呼びかけても反応が鈍く右片麻痺。",
+        vitals: { hr: 96, sbp: 194, dbp: 106, spo2: 95, rr: 18, jcs: "20", bt: 36.7 },
+        requiredChecks: ["CPSS評価", "血糖測定", "最終未発症確認時刻", "SCU/脳卒中対応施設"],
+        suddenEvent: { prob: 0.35, text: "【急変発生】搬送中に嘔吐し、気道閉塞のリスクが上昇！", vitalDelta: { spo2: 86, rr: 14, jcs: "100" }, fix: "直ちに側臥位・吸引による気道確保" },
+        steps: [
+          {
+            prompt: "意識障害＋片麻痺で必ず実施すべき検査は？",
+            context: "右口角下垂・右上肢下垂あり。糖尿病既往あり。",
+            options: [
+              { text: "CPSS評価と血糖測定（低血糖除外）", score: 35, ok: true, check: "血糖測定", note: "低血糖は脳卒中様症状を呈する重要鑑別。", v: {} },
+              { text: "血圧を現場で無理に下げる処置を行う", score: -20, ok: false, note: "過度の降圧は脳灌流低下を招く。", v: { sbp: 150 } },
+              { text: "水分を与えて覚醒を促す", score: -25, ok: false, note: "嚥下障害による誤嚥リスク極めて高い。", v: { spo2: 88 } }
+            ]
+          },
+          {
+            prompt: "病院選定に不可欠な聴取項目は？",
+            context: "血糖 138 mg/dL。低血糖は除外された。",
+            options: [
+              { text: "最終未発症確認時刻と抗凝固薬・抗血小板薬の内服歴", score: 35, ok: true, check: "最終未発症確認時刻", note: "t-PA・血栓回収療法の適応判定に直結。", v: {} },
+              { text: "昨日食べた夕食メニューの詳細", score: -10, ok: false, note: "優先度が低い。", v: {} },
+              { text: "家族の希望のみで遠方病院へ", score: -10, ok: false, note: "時間依存性が高い疾患。", v: {} }
+            ]
+          },
+          {
+            prompt: "搬送方針として最適なのは？",
+            context: "最終未発症確認から45分経過。",
+            options: [
+              { text: "CT/MRIおよびt-PA・血栓回収療法対応可能な脳卒中センターへ直送", score: 30, ok: true, check: "SCU/脳卒中対応施設", note: "Time is Brain。", v: { spo2: 96 } },
+              { text: "まずは内科クリニックへ搬送", score: -25, ok: false, note: "致命的な治療遅延。", v: {} },
+              { text: "経過観察で自宅待機", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c07", category: "内因性", title: "くも膜下出血（SAH）", level: "中級",
+        dispatch: "52歳女性。排便中に突然の「バットで殴られたような頭痛」と嘔吐。",
+        vitals: { hr: 68, sbp: 204, dbp: 112, spo2: 94, rr: 16, jcs: "10", bt: 36.6 },
+        requiredChecks: ["気道確保準備", "刺激回避", "神経所見確認", "脳神経外科対応施設"],
+        steps: [
+          {
+            prompt: "初期対応で最も配慮すべき点は？",
+            context: "光・音に過敏で不穏気味。",
+            options: [
+              { text: "暗く静かな環境・頭部軽度挙上・刺激回避と吸引準備", score: 35, ok: true, check: "刺激回避", note: "再出血予防のため血圧上昇と興奮を抑える。", v: { sbp: 188 } },
+              { text: "強い光を目に何度も当てながら大声で質問", score: -15, ok: false, note: "過度な刺激は再出血リスクを高める。", v: { sbp: 220 } },
+              { text: "歩いて救急車に乗せる", score: -25, ok: false, note: "禁忌。", v: { jcs: "100" } }
+            ]
+          },
+          {
+            prompt: "観察・評価で重要なのは？",
+            context: "嘔吐1回、項部硬直疑い。",
+            options: [
+              { text: "意識レベル（GCS/JCS）と瞳孔所見・嘔吐再発の監視", score: 35, ok: true, check: "神経所見確認", note: "脳ヘルニア徴候と誤嚥リスクを継続評価。", v: {} },
+              { text: "頭痛薬を飲ませて様子見", score: -25, ok: false, note: "不可。", v: {} },
+              { text: "血圧を測らず搬送", score: -15, ok: false, note: "必須バイタル。", v: {} }
+            ]
+          },
+          {
+            prompt: "収容先の条件は？",
+            context: "JCS 10 → 20へ軽度低下。",
+            options: [
+              { text: "緊急CTおよび開頭クリッピング／コイル塞栓が可能な脳外科施設", score: 30, ok: true, check: "脳神経外科対応施設", note: "早期治療が予後を大きく左右。", v: { spo2: 96 } },
+              { text: "小規模内科", score: -25, ok: false, note: "対応不可。", v: {} },
+              { text: "鎮痛後に帰宅指導", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c08", category: "内因性", title: "てんかん重積状態", level: "中級",
+        dispatch: "34歳男性。路上で5分以上続く全身強直間代発作。",
+        vitals: { hr: 136, sbp: 158, dbp: 94, spo2: 83, rr: 10, jcs: "300", bt: 37.8 },
+        requiredChecks: ["外傷予防", "気道確保・酸素投与", "血糖測定", "発作時間記録"],
+        steps: [
+          {
+            prompt: "発作中の安全確保と初期対応は？",
+            context: "口周囲に泡沫、チアノーゼ軽度あり。",
+            options: [
+              { text: "周囲の危険物除去・頭部保護・高濃度酸素投与・発作時間記録", score: 35, ok: true, check: "外傷予防", note: "無理な抑え込みや口への挿入物は厳禁。", v: { spo2: 91 } },
+              { text: "咬舌防止のためタオルや棒を口に押し込む", score: -30, ok: false, note: "窒息・歯牙損傷を招く禁忌。", v: { spo2: 74 } },
+              { text: "手足を全力で押さえつける", score: -20, ok: false, note: "骨折・筋損傷リスク。", v: {} }
+            ]
+          },
+          {
+            prompt: "鑑別で必須のチェックは？",
+            context: "発作持続中。頭部打撲痕はなし。",
+            options: [
+              { text: "血糖測定と既往歴（てんかん・アルコール・服薬中断）聴取", score: 35, ok: true, check: "血糖測定", note: "低血糖発作や髄膜炎等の二次性を除外。", v: {} },
+              { text: "冷水を顔にかけて覚醒を試みる", score: -20, ok: false, note: "誤嚥・無効。", v: {} },
+              { text: "経過観察のみで15分待つ", score: -20, ok: false, note: "5分以上は重積状態であり緊急。", v: {} }
+            ]
+          },
+          {
+            prompt: "発作が止まりかけた後の管理は？",
+            context: "痙攣停止、いびき呼吸あり。",
+            options: [
+              { text: "回復体位（側臥位）で気道開通を維持し、酸素投与下で迅速搬送", score: 30, ok: true, check: "気道確保・酸素投与", note: "舌根沈下と嘔吐による誤嚥を防ぐ。", v: { spo2: 95, rr: 16 } },
+              { text: "仰臥位のまま放置", score: -20, ok: false, note: "窒息リスク。", v: {} },
+              { text: "そのまま帰宅させる", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c09", category: "内因性", title: "高血糖緊急症（DKA/HHS）", level: "中級",
+        dispatch: "44歳男性。数日間の倦怠感・多飲多尿の後、意識混濁。",
+        vitals: { hr: 126, sbp: 92, dbp: 58, spo2: 97, rr: 30, jcs: "10", bt: 36.9 },
+        requiredChecks: ["血糖測定", "呼吸様式確認", "脱水評価", "迅速搬送"],
+        steps: [
+          {
+            prompt: "特徴的な呼吸と臭気から疑う病態は？",
+            context: "深く速い呼吸（クスマウル呼吸）、呼気にアセトン臭。",
+            options: [
+              { text: "糖尿病性ケトアシドーシス（DKA）を疑い血糖測定を実施", score: 35, ok: true, check: "血糖測定", note: "簡易血糖測定器でHigh表示となり得る。", v: {} },
+              { text: "過換気症候群と判断し紙袋呼吸", score: -30, ok: false, note: "アシドーシスを致命的に悪化させる。", v: { jcs: "100" } },
+              { text: "飲酒による酔いのみと断定", score: -20, ok: false, note: "危険な思い込み。", v: {} }
+            ]
+          },
+          {
+            prompt: "並行して行うべき評価は？",
+            context: "血糖値 High（測定上限超）。皮膚乾燥・頻脈。",
+            options: [
+              { text: "循環不全（ショック）・感染兆候・インスリン中断歴の確認", score: 35, ok: true, check: "脱水評価", note: "誘因（感染・中断）の把握が治療に直結。", v: {} },
+              { text: "糖分を含むジュースを飲ませる", score: -30, ok: false, note: "禁忌。", v: {} },
+              { text: "現場で長時間待機", score: -15, ok: false, note: "早期輸液・インスリン治療が必要。", v: {} }
+            ]
+          },
+          {
+            prompt: "病院選定は？",
+            context: "意識レベルやや低下。",
+            options: [
+              { text: "血液ガス・ICU管理可能な救急病院へ迅速搬送", score: 30, ok: true, check: "迅速搬送", note: "電解質管理・大量輸液が必要。", v: { hr: 120 } },
+              { text: "翌日の外来受診を案内", score: -30, ok: false, note: "生命に危険。", v: {} },
+              { text: "クリニックへ搬送", score: -15, ok: false, note: "対応困難。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c10", category: "内因性", title: "一過性意識障害（徐脈・SSS）", level: "初級",
+        dispatch: "80歳女性。トイレで突然失神し、現在は意識回復。",
+        vitals: { hr: 38, sbp: 84, dbp: 50, spo2: 93, rr: 20, jcs: "2", bt: 36.3 },
+        requiredChecks: ["心電図モニター装着", "転倒外傷確認", "安静臥床", "循環器対応施設"],
+        steps: [
+          {
+            prompt: "最優先で行うべき観察は？",
+            context: "めまい・眼前暗黒感あり。高度徐脈。",
+            options: [
+              { text: "心電図モニター装着と臥位保持（ショック徴候の評価）", score: 35, ok: true, check: "心電図モニター装着", note: "心原性失神・洞不全/房室ブロックを逃さない。", v: { spo2: 96 } },
+              { text: "意識が戻ったので立たせて歩行確認", score: -25, ok: false, note: "再失神・転倒外傷の危険。", v: { sbp: 70 } },
+              { text: "迷走神経反射と決めつけ観察終了", score: -25, ok: false, note: "HR 38は緊急処置対象。", v: {} }
+            ]
+          },
+          {
+            prompt: "追加で確認すべき事項は？",
+            context: "モニター上、高度の徐脈・P波脱落あり。",
+            options: [
+              { text: "転倒による頭部・骨折外傷の有無と内服薬（β遮断薬等）確認", score: 35, ok: true, check: "転倒外傷確認", note: "失神に伴う外傷と薬剤性要因をチェック。", v: {} },
+              { text: "冷たいタオルで頭を拭くのみ", score: -10, ok: false, note: "不十分。", v: {} },
+              { text: "家族だけで病院へ行くよう説明", score: -25, ok: false, note: "救急搬送必須。", v: {} }
+            ]
+          },
+          {
+            prompt: "収容先選定は？",
+            context: "依然としてHR 38、BP 84/50。",
+            options: [
+              { text: "緊急ペーシング対応可能な循環器内科のある施設へ", score: 30, ok: true, check: "循環器対応施設", note: "高度房室ブロック等は即時対応が必要。", v: {} },
+              { text: "一般内科クリニック", score: -20, ok: false, note: "対応不可。", v: {} },
+              { text: "整形外科", score: -20, ok: false, note: "優先度が違う。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c11", category: "外傷・熱傷", title: "高エネルギー外傷（Load & Go）", level: "中級",
+        dispatch: "41歳男性。乗用車と大型トラックの側面衝突。車内閉じ込め後救出。",
+        vitals: { hr: 128, sbp: 84, dbp: 52, spo2: 90, rr: 28, jcs: "10", bt: 35.8 },
+        requiredChecks: ["頸椎保護", "高濃度酸素投与", "Load & Go判断", "三次救命センター"],
+        steps: [
+          {
+            prompt: "接触時の第一選択は？",
+            context: "車体変形大、ハンドルに胸腹部打撲痕。冷汗著明。",
+            options: [
+              { text: "徒手頸椎固定＋気道確保＋高濃度酸素投与（Load & Go視野）", score: 35, ok: true, check: "頸椎保護", note: "高エネルギー外傷では全脊柱固定と迅速搬出が基本。", v: { spo2: 95 } },
+              { text: "全身の詳細な擦過傷を現場で10分かけて記録", score: -25, ok: false, note: "Golden Hourを浪費する。", v: { sbp: 74 } },
+              { text: "自力で歩かせて車外へ誘導", score: -30, ok: false, note: "頸椎損傷悪化・ショック増悪。", v: {} }
+            ]
+          },
+          {
+            prompt: "搬送判断（Load & Go）の根拠として正しいのは？",
+            context: "腹部膨満・圧痛あり。皮膚湿潤冷感。",
+            options: [
+              { text: "高エネルギー受傷機転＋ショックバイタル（腹腔内出血疑い）", score: 35, ok: true, check: "Load & Go判断", note: "現場活動時間を最小限にし早期止血へ。", v: {} },
+              { text: "骨折が見当たらないため通常搬送", score: -20, ok: false, note: "内臓損傷・出血性ショックの見落とし。", v: {} },
+              { text: "痛みが強いため現場で長時間鎮静待機", score: -15, ok: false, note: "搬送優先。", v: {} }
+            ]
+          },
+          {
+            prompt: "搬送中の対応は？",
+            context: "保温・酸素投与継続中。",
+            options: [
+              { text: "保温（低体温予防）・バイタル頻回再評価・MISTによる事前連絡", score: 30, ok: true, check: "三次救命センター", note: "外傷の死の三徴（低体温・アシドーシス・凝固障害）を予防。", v: { bt: 36.1 } },
+              { text: "冷房を全開にして冷やす", score: -20, ok: false, note: "低体温を助長する。", v: { bt: 35.1 } },
+              { text: "連絡なしで到着する", score: -20, ok: false, note: "輸血・手術準備が遅れる。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c12", category: "外傷・熱傷", title: "頭部外傷（意識清明期疑い）", level: "中級",
+        dispatch: "19歳男性。自転車転倒後に一度は会話していたが、急に傾眠傾向。",
+        vitals: { hr: 56, sbp: 176, dbp: 98, spo2: 94, rr: 14, jcs: "20", bt: 36.5 },
+        requiredChecks: ["瞳孔不同確認", "頸椎保護", "酸素投与", "脳外科対応施設"],
+        steps: [
+          {
+            prompt: "急激な意識低下＋徐脈＋高血圧から疑うのは？",
+            context: "右側頭部に打撲痕。左瞳孔に比べ右瞳孔が散大。",
+            options: [
+              { text: "急性硬膜外血腫による頭蓋内圧亢進（クッシング現象）", score: 40, ok: true, check: "瞳孔不同確認", note: "意識清明期後の悪化は典型像。脳ヘルニア寸前。", v: {} },
+              { text: "単なる疲労による眠気", score: -30, ok: false, note: "致死的な誤認。", v: { jcs: "200" } },
+              { text: "低血糖のみを疑い砂糖水を飲ませる", score: -20, ok: false, note: "誤嚥リスク・優先度誤り。", v: {} }
+            ]
+          },
+          {
+            prompt: "現場・搬送中の管理は？",
+            context: "嘔吐リスクあり。",
+            options: [
+              { text: "頸椎保護・酸素投与・吸引準備・頭部軽度挙上での迅速搬送", score: 35, ok: true, check: "頸椎保護", note: "低酸素・低血圧の回避が二次性脳損傷を防ぐ。", v: { spo2: 97 } },
+              { text: "「寝てはだめ」と激しく体を揺さぶる", score: -15, ok: false, note: "頸椎損傷・出血増悪の危険。", v: {} },
+              { text: "鎮静まで現場で待機", score: -20, ok: false, note: "緊急開頭減圧が必要。", v: {} }
+            ]
+          },
+          {
+            prompt: "収容先の選定は？",
+            context: "GCS低下傾向。",
+            options: [
+              { text: "緊急CTおよび開頭手術が可能な脳神経外科センターへ直送", score: 25, ok: true, check: "脳外科対応施設", note: "早期除圧が救命の決め手。", v: {} },
+              { text: "整形外科", score: -25, ok: false, note: "対応不可。", v: {} },
+              { text: "様子見で帰宅", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c13", category: "外傷・熱傷", title: "広範囲熱傷（気道熱傷疑い）", level: "上級",
+        dispatch: "48歳男性。屋内火災で救出。顔面・前胸部に熱傷、鼻毛焦げ。",
+        vitals: { hr: 122, sbp: 108, dbp: 70, spo2: 92, rr: 26, jcs: "2", bt: 36.4 },
+        requiredChecks: ["気道熱傷評価", "高濃度酸素投与", "保温配慮", "熱傷対応三次施設"],
+        steps: [
+          {
+            prompt: "最も緊急度が高く警戒すべき病態は？",
+            context: "嗄声（声枯れ）・煤の付着・咳嗽あり。",
+            options: [
+              { text: "気道熱傷による急速な喉頭浮腫・窒息", score: 40, ok: true, check: "気道熱傷評価", note: "時間が経つほど気道狭窄が進行するため早期報告が必須。", v: {} },
+              { text: "皮膚の痛みだけなので軽症と判断", score: -25, ok: false, note: "致命的。", v: {} },
+              { text: "患部に氷水を長時間直接あて続ける", score: -20, ok: false, note: "広範囲熱傷では低体温を招き危険。", v: { bt: 34.8 } }
+            ]
+          },
+          {
+            prompt: "初期処置として適切なのは？",
+            context: "II〜III度熱傷が約30%。一酸化炭素中毒も否定できない。",
+            options: [
+              { text: "高濃度酸素投与＋清潔なシートで被覆＋体温低下防止（保温）", score: 35, ok: true, check: "高濃度酸素投与", note: "CO中毒対策と感染・低体温予防を両立。", v: { spo2: 98 } },
+              { text: "水疱をすべて破ってから軟膏を塗る", score: -25, ok: false, note: "感染リスク増大。", v: {} },
+              { text: "衣類が皮膚に癒着していても無理に剥がす", score: -20, ok: false, note: "組織損傷悪化。", v: {} }
+            ]
+          },
+          {
+            prompt: "病院選定・事前連絡は？",
+            context: "嗄声が増強してきた。",
+            options: [
+              { text: "「顔面熱傷・嗄声・煤あり」と明示し、気道確保・熱傷管理可能施設へ", score: 25, ok: true, check: "熱傷対応三次施設", note: "早期気管挿管の準備を促す。", v: {} },
+              { text: "皮膚科クリニックへ搬送", score: -30, ok: false, note: "対応不可。", v: {} },
+              { text: "連絡なしで向かう", score: -20, ok: false, note: "準備遅延。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c14", category: "外傷・熱傷", title: "四肢開放骨折・大量出血", level: "中級",
+        dispatch: "33歳男性。建設現場で鉄材に右大腿部を挟まれ大量出血。",
+        vitals: { hr: 134, sbp: 78, dbp: 48, spo2: 93, rr: 28, jcs: "10", bt: 35.9 },
+        requiredChecks: ["直接圧迫止血", "ターニケット適用検討", "保温", "外傷センター搬送"],
+        steps: [
+          {
+            prompt: "生命を脅かす活動性出血への最優先対応は？",
+            context: "拍動性の鮮紅色出血が持続。",
+            options: [
+              { text: "直ちに直接圧迫止血、制御不能ならターニケット（止血帯）を適切に装着", score: 40, ok: true, check: "直接圧迫止血", note: "C-ABCのC（Massive Hemorrhage）を最優先。", v: { sbp: 90, hr: 120 } },
+              { text: "まず骨折部のレントゲン想定で副子固定を優先", score: -25, ok: false, note: "出血死のリスク。", v: { sbp: 64 } },
+              { text: "出血部位を洗浄して乾かしてから圧迫", score: -20, ok: false, note: "時間浪費。", v: {} }
+            ]
+          },
+          {
+            prompt: "止血帯（ターニケット）装着時の必須記録は？",
+            context: "止血成功。意識レベルはやや回復。",
+            options: [
+              { text: "装着時刻を明記し、医療者へ確実に申し送る（現場で勝手に緩めない）", score: 35, ok: true, check: "ターニケット適用検討", note: "阻血時間の把握と再出血防止が重要。", v: {} },
+              { text: "5分ごとに何度も緩め直す", score: -25, ok: false, note: "再出血・ショック悪化を招く。", v: { sbp: 72 } },
+              { text: "時刻は記録しない", score: -15, ok: false, note: "不可。", v: {} }
+            ]
+          },
+          {
+            prompt: "搬送中の追加管理は？",
+            context: "皮膚冷感・震えあり。",
+            options: [
+              { text: "酸素投与・積極的保温・バイタル再評価・早期搬入", score: 25, ok: true, check: "外傷センター搬送", note: "出血性ショック時の低体温を徹底回避。", v: { bt: 36.2 } },
+              { text: "患部を冷やすため全身に氷を置く", score: -20, ok: false, note: "低体温・凝固障害リスク。", v: {} },
+              { text: "歩いて搬送", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c15", category: "ショック・環境・中毒", title: "アナフィラキシーショック", level: "中級",
+        dispatch: "26歳女性。蜂に刺された10分後に全身蕁麻疹・呼吸苦・血圧低下。",
+        vitals: { hr: 130, sbp: 74, dbp: 44, spo2: 88, rr: 30, jcs: "10", bt: 36.5 },
+        requiredChecks: ["エピペン確認/補助", "酸素投与", "体位管理（仰臥位・下肢挙上）", "二相性反応警戒"],
+        steps: [
+          {
+            prompt: "最優先の確認・対応は？",
+            context: "嗄声・喘鳴あり。バッグにエピペン処方の有無は未確認。",
+            options: [
+              { text: "エピペン所持確認（あれば速やかに使用支援）＋高濃度酸素＋仰臥位/下肢挙上", score: 40, ok: true, check: "エピペン確認/補助", note: "アドレナリン筋注が第一選択。急な立位は空虚心室症候群で危険。", v: { spo2: 94, sbp: 96 } },
+              { text: "水を飲ませて落ち着かせる", score: -25, ok: false, note: "気道浮腫・誤嚥リスク。", v: {} },
+              { text: "立たせて深呼吸を促す", score: -30, ok: false, note: "致死的な血圧低下を招く。", v: { sbp: 58 } }
+            ]
+          },
+          {
+            prompt: "エピペン使用後、症状が一時改善した場合の判断は？",
+            context: "呼吸苦軽減、BP 104/64、HR 112。",
+            options: [
+              { text: "二相性反応（再燃）リスクがあるため、必ず医療機関へ搬送", score: 35, ok: true, check: "二相性反応警戒", note: "数時間後に再びショックを起こすことがある。", v: {} },
+              { text: "良くなったので不搬送で終了", score: -35, ok: false, note: "非常に危険。", v: {} },
+              { text: "経過観察のため自分で歩いて帰宅", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          },
+          {
+            prompt: "事前連絡で伝えるべき内容は？",
+            context: "搬入まで5分。",
+            options: [
+              { text: "原因物質・発症時刻・エピペン投与時刻・現在のバイタル推移", score: 25, ok: true, check: "酸素投与", note: "追加投与や気道管理の判断がスムーズ。", v: {} },
+              { text: "「虫刺され」とのみ連絡", score: -15, ok: false, note: "重症度が伝わらない。", v: {} },
+              { text: "到着後まで伏せておく", score: -20, ok: false, note: "準備遅延。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c16", category: "ショック・環境・中毒", title: "敗血症性ショック", level: "上級",
+        dispatch: "82歳男性。数日前から発熱と尿混濁。本日反応鈍く冷汗。",
+        vitals: { hr: 124, sbp: 78, dbp: 46, spo2: 91, rr: 28, jcs: "10", bt: 39.2 },
+        requiredChecks: ["感染源評価", "酸素投与", "qSOFA意識", "迅速搬送"],
+        steps: [
+          {
+            prompt: "qSOFAで意識すべき3項目の組み合わせは？",
+            context: "RR 28、sBP 78、JCS 10。",
+            options: [
+              { text: "呼吸数≧22、意識変容、収縮期血圧≦100（全3項目該当）", score: 40, ok: true, check: "qSOFA意識", note: "重篤な敗血症を早期に認識し迅速対応へつなげる。", v: {} },
+              { text: "体温・脈拍・SpO2のみ", score: -10, ok: false, note: "qSOFAとは異なる。", v: {} },
+              { text: "解熱剤で様子見と判断", score: -25, ok: false, note: "致命的遅延。", v: {} }
+            ]
+          },
+          {
+            prompt: "初期対応は？",
+            context: "末梢は温かめだが血圧低下（Warm shock初期像）。",
+            options: [
+              { text: "酸素投与＋臥位保持＋感染源（尿・呼吸・皮膚）の情報収集＋迅速搬送", score: 35, ok: true, check: "感染源評価", note: "早期抗菌薬・輸液療法の開始が生命を救う。", v: { spo2: 96 } },
+              { text: "経口補水液を大量に飲ませる", score: -20, ok: false, note: "意識障害があり誤嚥危険。", v: {} },
+              { text: "発熱しているので氷で長時間冷却のみ", score: -15, ok: false, note: "ショック治療を優先。", v: {} }
+            ]
+          },
+          {
+            prompt: "収容先選定は？",
+            context: "搬入先へ連絡中。",
+            options: [
+              { text: "集中治療・昇圧薬・緊急抗菌薬対応可能な二次・三次救急病院", score: 25, ok: true, check: "迅速搬送", note: "敗血症は1時間ごとの治療遅延で死亡率が上昇。", v: {} },
+              { text: "一般診療所", score: -25, ok: false, note: "対応不可。", v: {} },
+              { text: "翌朝まで待機", score: -30, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c17", category: "ショック・環境・中毒", title: "重度熱中症（労作性）", level: "初級",
+        dispatch: "18歳男性。真夏の部活動中に突然倒れ、意識混濁。",
+        vitals: { hr: 138, sbp: 90, dbp: 56, spo2: 94, rr: 30, jcs: "20", bt: 40.5 },
+        requiredChecks: ["積極的冷却", "気道確保・酸素投与", "意識評価", "迅速搬送"],
+        steps: [
+          {
+            prompt: "最優先で行うべき処置は？",
+            context: "皮膚熱感・発汗減少・JCS 20。",
+            options: [
+              { text: "直ちに涼しい場所へ移動・脱衣・積極的冷却（頸部/腋窩/鼠径部・ミスト送風）と酸素投与", score: 40, ok: true, check: "積極的冷却", note: "III度熱中症はCooling Firstが救命の鍵。", v: { bt: 39.6, spo2: 97 } },
+              { text: "意識混濁だがスポーツドリンクを無理に飲ませる", score: -30, ok: false, note: "誤嚥・窒息の危険（意識障害時は経口不可）。", v: { spo2: 86 } },
+              { text: "日陰に寝かせて1時間様子を見る", score: -25, ok: false, note: "多臓器不全が進行。", v: { bt: 41.2 } }
+            ]
+          },
+          {
+            prompt: "重症度分類として正しい認識は？",
+            context: "意識障害（JCS 20）を伴っている。",
+            options: [
+              { text: "III度熱中症（最重症）であり緊急入院・集中冷却が必要", score: 35, ok: true, check: "意識評価", note: "意識障害があれば即III度と判断。", v: {} },
+              { text: "I度（軽症）", score: -25, ok: false, note: "過小評価。", v: {} },
+              { text: "II度（中等症）", score: -15, ok: false, note: "過小評価。", v: {} }
+            ]
+          },
+          {
+            prompt: "搬送中の対応は？",
+            context: "冷却継続中。",
+            options: [
+              { text: "車内冷房強化・冷却継続・バイタル監視・事前連絡", score: 25, ok: true, check: "迅速搬送", note: "体温低下と臓器保護を同時に進める。", v: { bt: 38.8, hr: 122 } },
+              { text: "保温して毛布をかける", score: -30, ok: false, note: "真逆の対応。", v: {} },
+              { text: "冷やさず通常搬送", score: -15, ok: false, note: "冷却継続が必須。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c18", category: "ショック・環境・中毒", title: "急性薬物中毒（意識障害・徐呼吸）", level: "中級",
+        dispatch: "24歳女性。大量の処方薬空殻のそばで倒れている。",
+        vitals: { hr: 62, sbp: 94, dbp: 58, spo2: 84, rr: 6, jcs: "100", bt: 35.8 },
+        requiredChecks: ["気道確保・補助換気", "空殻・薬袋回収", "血糖測定", "安全確保"],
+        steps: [
+          {
+            prompt: "最優先で行うべき生体管理は？",
+            context: "呼吸回数6回/分と高度の徐呼吸、SpO2 84%。",
+            options: [
+              { text: "気道確保・酸素投与およびBVM等による補助換気検討", score: 40, ok: true, check: "気道確保・補助換気", note: "呼吸停止寸前の低換気への介入が最優先。", v: { spo2: 95, rr: 12 } },
+              { text: "指を喉に突っ込んで無理に嘔吐させる", score: -30, ok: false, note: "意識障害時の催吐は誤嚥・窒息の禁忌。", v: { spo2: 72 } },
+              { text: "まず薬の名前をネットで全件調べてから処置", score: -20, ok: false, note: "ABC安定化が先。", v: {} }
+            ]
+          },
+          {
+            prompt: "現場で必ず確保・確認すべきものは？",
+            context: "補助換気でSpO2改善。",
+            options: [
+              { text: "空殻・薬袋・遺書有無・飲酒併用の確認と血糖測定", score: 35, ok: true, check: "空殻・薬袋回収", note: "拮抗薬使用や洗浄適応の判断に不可欠。", v: {} },
+              { text: "薬袋は現場に捨ててくる", score: -20, ok: false, note: "重要情報を失う。", v: {} },
+              { text: "血糖測定は不要と判断", score: -15, ok: false, note: "意識障害では必須。", v: {} }
+            ]
+          },
+          {
+            prompt: "病院選定の方針は？",
+            context: "JCS 100継続。",
+            options: [
+              { text: "気道管理・中毒治療・精神科連携が可能な救急病院へ搬送", score: 25, ok: true, check: "安全確保", note: "身体的救命と同時に再発防止体制も視野。", v: {} },
+              { text: "家族に預けて自宅静養", score: -35, ok: false, note: "生命危険。", v: {} },
+              { text: "精神科単科クリニック", score: -20, ok: false, note: "呼吸管理不可。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c19", category: "小児・産科", title: "小児の熱性けいれん（複雑型）", level: "中級",
+        dispatch: "2歳男児。発熱中に全身けいれん。10分経過しても止まらない。",
+        vitals: { hr: 158, sbp: 82, dbp: 48, spo2: 89, rr: 22, jcs: "100", bt: 39.4 },
+        requiredChecks: ["気道確保・酸素投与", "発作持続時間確認", "外傷予防", "小児救急対応施設"],
+        steps: [
+          {
+            prompt: "接触時に優先すべき対応は？",
+            context: "母親が動揺している。呼吸は不規則。",
+            options: [
+              { text: "安全な体位（側臥位考慮）・酸素投与・発作時間記録・保護者への安心感付与", score: 35, ok: true, check: "気道確保・酸素投与", note: "5分以上続く発作は重積状態に準じ緊急対応。", v: { spo2: 95 } },
+              { text: "口に指を入れて舌を押さえる", score: -30, ok: false, note: "窒息・誤嚥・受傷リスク。", v: {} },
+              { text: "熱いので冷水を頭から浴びせる", score: -20, ok: false, note: "誤嚥・過冷却リスク。", v: {} }
+            ]
+          },
+          {
+            prompt: "複雑型熱性けいれんを疑うポイントとして確認すべきは？",
+            context: "右半身優位のけいれんが10分以上持続。",
+            options: [
+              { text: "焦点性（左右差）・15分以上の持続・24時間以内の再発有無", score: 35, ok: true, check: "発作持続時間確認", note: "中枢神経感染症等の精査が必要。", v: {} },
+              { text: "熱があるから必ず単純型と安心させる", score: -20, ok: false, note: "過小評価。", v: {} },
+              { text: "体温だけ測れば十分", score: -15, ok: false, note: "不十分。", v: {} }
+            ]
+          },
+          {
+            prompt: "病院選定は？",
+            context: "けいれんはやや軽減も傾眠。",
+            options: [
+              { text: "小児科医・小児救急対応が可能な二次・三次施設へ迅速搬送", score: 30, ok: true, check: "小児救急対応施設", note: "専門的評価と抗けいれん薬投与が必要。", v: {} },
+              { text: "自宅で経過観察", score: -30, ok: false, note: "不可。", v: {} },
+              { text: "成人専門クリニック", score: -20, ok: false, note: "対応困難。", v: {} }
+            ]
+          }
+        ]
+      },
+      {
+        id: "c20", category: "小児・産科", title: "妊婦の常位胎盤早期剥離疑い", level: "上級",
+        dispatch: "33歳女性（妊娠34週）。突然の激しい下腹部痛と性器出血。",
+        vitals: { hr: 124, sbp: 86, dbp: 54, spo2: 95, rr: 24, jcs: "1", bt: 36.6 },
+        requiredChecks: ["左側臥位（子宮左方移動）", "酸素投与", "周産期センター選定", "母児同時評価"],
+        steps: [
+          {
+            prompt: "搬送体位として最も適切なのは？",
+            context: "腹部が板のように硬い（板状硬）。出血持続。",
+            options: [
+              { text: "左側臥位（または右臀部挙上による子宮左方移動）＋高濃度酸素投与", score: 40, ok: true, check: "左側臥位（子宮左方移動）", note: "仰臥位低血圧症候群を防ぎ、胎盤血流を維持。", v: { sbp: 94, spo2: 98 } },
+              { text: "完全な仰臥位で両脚を伸ばして固定", score: -20, ok: false, note: "下大静脈圧迫でショックが悪化する。", v: { sbp: 74 } },
+              { text: "腹痛確認のため腹部を強く何度も圧迫", score: -25, ok: false, note: "剥離悪化・母児に極めて危険。", v: {} }
+            ]
+          },
+          {
+            prompt: "聴取・評価で必須の情報は？",
+            context: "妊娠34週、胎動を感じにくくなっている。",
+            options: [
+              { text: "妊娠週数・胎動の有無・破水の有無・出血量・かかりつけ産科情報", score: 35, ok: true, check: "母児同時評価", note: "緊急帝王切開の要否判断に直結。", v: {} },
+              { text: "出産予定日のことだけ確認", score: -15, ok: false, note: "不十分。", v: {} },
+              { text: "様子を見て鎮痛薬を飲ませる", score: -25, ok: false, note: "禁忌。", v: {} }
+            ]
+          },
+          {
+            prompt: "収容先選定は？",
+            context: "ショック徴候持続。",
+            options: [
+              { text: "総合/地域周産期母子医療センター（緊急帝王切開・NICU対応）へ最速搬送", score: 25, ok: true, check: "周産期センター選定", note: "母体DIC・胎児死亡を防ぐため分単位の対応が必要。", v: {} },
+              { text: "一般内科", score: -30, ok: false, note: "対応不可。", v: {} },
+              { text: "自宅待機を指導", score: -35, ok: false, note: "不可。", v: {} }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const STORAGE_HISTORY = "ems_hud_history_v1";
+    const STORAGE_CUSTOM = "ems_hud_custom_cases_v1";
+
+    let state = {
+      mode: "normal", // normal | timeattack | exam
+      cat: "all",
+      search: "",
+      activeCase: null,
+      stepIdx: 0,
+      score: 0,
+      vitals: null,
+      checksDone: new Set(),
+      logs: [],
+      elapsedSec: 0,
+      timeLimit: 180,
+      timerId: null,
+      refOpenedCount: 0,
+      suddenTriggered: false,
+      lastResult: null
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function getAllCases() {
+      let custom = [];
+      try { custom = JSON.parse(localStorage.getItem(STORAGE_CUSTOM) || "[]"); } catch {}
+      return [...BASE_CASES, ...(Array.isArray(custom) ? custom : [])];
+    }
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    function showView(name) {
+      ["viewHome", "viewMission", "viewResult", "viewHistory", "viewInstructor"].forEach(v => $(v).classList.add("hidden"));
+      $(name).classList.remove("hidden");
+      $("btnAbort").classList.toggle("hidden", name !== "viewMission");
+    }
+
+    function fmtTime(sec) {
+      const m = String(Math.floor(Math.max(0, sec) / 60)).padStart(2, "0");
+      const s = String(Math.floor(Math.max(0, sec) % 60)).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function updateVitalsUI(v) {
+      if (!v) {
+        ["hr","bp","spo2","rr","jcs","bt"].forEach(k => {
+          $(`v-${k}`).className = "vital";
+          $(`v-${k}`).querySelector(".vital-val").textContent = k === "bp" ? "--/--" : "--";
+        });
+        $("hud").classList.remove("critical");
+        $("hudAlertBadge").classList.add("hidden");
+        return;
+      }
+      let crit = false;
+      const setV = (id, text, cls) => {
+        const el = $(`v-${id}`);
+        el.className = "vital " + (cls || "");
+        el.querySelector(".vital-val").textContent = text;
+        if (cls === "crit") crit = true;
+      };
+      setV("hr", v.hr, (v.hr >= 130 || v.hr <= 45) ? "crit" : (v.hr >= 110 || v.hr <= 55) ? "warn" : "");
+      setV("bp", `${v.sbp}/${v.dbp}`, (v.sbp < 85 || v.sbp >= 200) ? "crit" : (v.sbp < 100 || v.sbp >= 170) ? "warn" : "");
+      setV("spo2", `${v.spo2}%`, v.spo2 < 90 ? "crit" : v.spo2 < 94 ? "warn" : "");
+      setV("rr", v.rr, (v.rr >= 30 || v.rr <= 8) ? "crit" : (v.rr >= 24 || v.rr <= 10) ? "warn" : "");
+      setV("jcs", v.jcs, ["100","200","300"].includes(String(v.jcs)) ? "crit" : ["10","20","30"].includes(String(v.jcs)) ? "warn" : "");
+      setV("bt", v.bt, (v.bt >= 39.5 || v.bt <= 35.2) ? "crit" : (v.bt >= 38.0 || v.bt <= 35.9) ? "warn" : "");
+
+      $("hud").classList.toggle("critical", crit);
+      $("hudAlertBadge").classList.toggle("hidden", !crit);
+    }
+
+    function renderCaseGrid() {
+      const all = getAllCases();
+      $("caseCount").textContent = all.length;
+      const q = state.search.trim().toLowerCase();
+      const filtered = all.filter(c => {
+        const catOk = state.cat === "all" || c.category === state.cat;
+        const qOk = !q || (c.title + c.dispatch + c.category).toLowerCase().includes(q);
+        return catOk && qOk;
+      });
+      $("caseGrid").innerHTML = filtered.map(c => `
+        <div class="case-item" onclick="startCase('${c.id}')">
+          <div class="case-meta">
+            <span class="badge">${c.category}</span>
+            <span class="badge amber">${c.level || "標準"}</span>
+          </div>
+          <div class="case-title">${c.title}</div>
+          <div class="muted" style="font-size:0.8rem;">${c.dispatch}</div>
+        </div>
+      `).join("") || `<div class="muted">該当する症例がありません。</div>`;
+    }
+
+    function startTimer() {
+      clearInterval(state.timerId);
+      state.elapsedSec = 0;
+      const tick = () => {
+        if (state.mode === "timeattack") {
+          const remain = state.timeLimit - state.elapsedSec;
+          $("timerBox").textContent = fmtTime(remain);
+          $("timerBox").className = "timer-box " + (remain <= 30 ? "danger" : remain <= 60 ? "warn" : "");
+          if (remain <= 0) {
+            clearInterval(state.timerId);
+            showToast("制限時間終了！");
+            finishCase();
+          }
+        } else {
+          $("timerBox").textContent = fmtTime(state.elapsedSec);
+          $("timerBox").className = "timer-box";
+        }
+        state.elapsedSec++;
+      };
+      tick();
+      state.timerId = setInterval(tick, 1000);
+    }
+
+    function startCase(id) {
+      const found = getAllCases().find(c => c.id === id);
+      if (!found) return;
+      state.activeCase = found;
+      state.stepIdx = 0;
+      state.score = 0;
+      state.vitals = { ...found.vitals };
+      state.checksDone = new Set();
+      state.logs = [];
+      state.refOpenedCount = 0;
+      state.suddenTriggered = false;
+      $("sbarMemo").value = "";
+      $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常";
+      showView("viewMission");
+      startTimer();
+      renderStep();
+    }
+
+    function renderStep() {
+      const c = state.activeCase;
+      const st = c.steps[state.stepIdx];
+      updateVitalsUI(state.vitals);
+      $("progressBar").style.width = `${Math.round((state.stepIdx / c.steps.length) * 100)}%`;
+      $("mCategory").textContent = c.category;
+      $("mStepBadge").textContent = `STEP ${state.stepIdx + 1}/${c.steps.length}`;
+      $("mTitle").textContent = c.title;
+      $("mPrompt").textContent = st.prompt;
+      $("mContext").textContent = state.stepIdx === 0 ? `${c.dispatch} ${st.context}` : st.context;
+      $("mFeedback").classList.add("hidden");
+
+      // 急変イベント判定
+      const eb = $("eventBanner");
+      if (state.stepIdx === 1 && !state.suddenTriggered && c.suddenEvent && Math.random() < c.suddenEvent.prob) {
+        state.suddenTriggered = true;
+        state.vitals = { ...state.vitals, ...c.suddenEvent.vitalDelta };
+        updateVitalsUI(state.vitals);
+        eb.innerHTML = `<strong>${c.suddenEvent.text}</strong><div style="font-size:0.84rem; margin-top:4px;">推奨対応：${c.suddenEvent.fix}</div>`;
+        eb.classList.remove("hidden");
+        state.logs.push({ step: "急変", choice: c.suddenEvent.text, ok: true, note: c.suddenEvent.fix, sec: state.elapsedSec });
+      } else {
+        eb.classList.add("hidden");
+      }
+
+      const keys = ["A", "B", "C", "D"];
+      $("mOptions").innerHTML = st.options.map((o, i) => `
+        <button class="opt-card" onclick="chooseOption(${i})">
+          <div class="opt-key">${keys[i] || i+1}</div>
+          <div class="opt-text">${o.text}</div>
+        </button>
+      `).join("");
+    }
+
+    function chooseOption(idx) {
+      const c = state.activeCase;
+      const st = c.steps[state.stepIdx];
+      const opt = st.options[idx];
+
+      state.score += opt.score;
+      if (opt.check) state.checksDone.add(opt.check);
+      if (opt.v) state.vitals = { ...state.vitals, ...opt.v };
+      updateVitalsUI(state.vitals);
+
+      state.logs.push({
+        step: `STEP ${state.stepIdx + 1}`,
+        choice: opt.text,
+        ok: opt.ok,
+        score: opt.score,
+        note: opt.note,
+        sec: state.elapsedSec
+      });
+
+      const fb = $("mFeedback");
+      fb.className = "feedback-box " + (opt.ok ? "ok" : "ng");
+      fb.innerHTML = `<strong>${opt.ok ? "適切" : "要改善"}（${opt.score >= 0 ? "+" : ""}${opt.score}点）：</strong>${opt.note}`;
+      fb.classList.remove("hidden");
+
+      // ボタン連打防止
+      document.querySelectorAll(".opt-card").forEach(b => b.disabled = true);
+
+      setTimeout(() => {
+        state.stepIdx++;
+        if (state.stepIdx >= c.steps.length) {
+          finishCase();
+        } else {
+          renderStep();
+        }
+      }, 950);
+    }
+
+    function finishCase() {
+      clearInterval(state.timerId);
+      $("progressBar").style.width = "100%";
+      const c = state.activeCase;
+      const examPenalty = state.mode === "exam" ? state.refOpenedCount * 5 : 0;
+      const missingChecks = (c.requiredChecks || []).filter(k => !state.checksDone.has(k));
+      const finalScore = Math.max(0, Math.min(100, state.score - examPenalty));
+      const rank = finalScore >= 90 ? "S" : finalScore >= 75 ? "A" : finalScore >= 55 ? "B" : "C";
+
+      const result = {
+        date: new Date().toLocaleString("ja-JP"),
+        caseId: c.id,
+        title: c.title,
+        category: c.category,
+        mode: state.mode,
+        score: finalScore,
+        rank,
+        elapsedSec: state.elapsedSec,
+        refOpenedCount: state.refOpenedCount,
+        missingChecks,
+        checksDone: Array.from(state.checksDone),
+        requiredChecks: c.requiredChecks || [],
+        sbar: $("sbarMemo").value.trim(),
+        logs: state.logs
+      };
+      state.lastResult = result;
+
+      // 履歴保存
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"); } catch {}
+      hist.unshift(result);
+      localStorage.setItem(STORAGE_HISTORY, JSON.stringify(hist.slice(0, 50)));
+
+      // UI描画
+      $("resRank").textContent = rank;
+      $("resTitle").textContent = `${c.title}（${c.category}）`;
+      $("resMeta").textContent = `スコア: ${finalScore}点｜所要時間: ${fmtTime(result.elapsedSec)}｜参照回数: ${result.refOpenedCount}回`;
+
+      $("tabSummary").innerHTML = `
+        <div class="grid-2">
+          <div class="card" style="margin:0; background:var(--panel-2);">
+            <h3 style="margin-top:0;">良かった点・未達項目</h3>
+            <p style="font-size:0.86rem; margin:6px 0;">✅ 実施済み必須項目：${result.checksDone.length ? result.checksDone.join("、") : "なし"}</p>
+            <p style="font-size:0.86rem; margin:6px 0;">⚠️ 抜け漏れ項目：${result.missingChecks.length ? result.missingChecks.join("、") : "なし（パーフェクト）"}</p>
+            ${state.mode === "exam" && result.refOpenedCount > 0 ? `<p style="font-size:0.84rem; color:#fcd34d;">※試験モード参照減点：-${examPenalty}点</p>` : ""}
+          </div>
+          <div class="card" style="margin:0; background:var(--panel-2);">
+            <h3 style="margin-top:0;">無線連絡・引継ぎメモ（SBAR / MIST）</h3>
+            <p style="font-size:0.86rem; white-space:pre-wrap; margin:0;">${result.sbar || "（入力なし）"}</p>
+          </div>
+        </div>
+      `;
+
+      $("tabTimeline").innerHTML = result.logs.map(l => `
+        <div class="tl-item ${l.ok ? "" : "ng"}">
+          <div class="row" style="justify-content:space-between;">
+            <strong>${l.step}（${fmtTime(l.sec)}）</strong>
+            <span class="badge ${l.ok ? "green" : "red"}">${l.ok ? "適切" : "要改善"}</span>
+          </div>
+          <div style="margin-top:4px;">${l.choice}</div>
+          <div class="muted" style="margin-top:2px;">${l.note}</div>
+        </div>
+      `).join("");
+
+      $("tabChecklist").innerHTML = result.requiredChecks.map(k => {
+        const ok = result.checksDone.includes(k);
+        return `<div class="check-row"><span>${k}</span><span class="badge ${ok ? "green" : "red"}">${ok ? "実施済" : "未実施"}</span></div>`;
+      }).join("");
+
+      showView("viewResult");
+    }
+
+    function buildShareText(r) {
+      return [
+        `【救急想定訓練ログ】${r.title}`,
+        `日時: ${r.date} / モード: ${r.mode}`,
+        `評価: ランク${r.rank}（${r.score}点） / 時間: ${fmtTime(r.elapsedSec)}`,
+        `必須項目達成: ${r.checksDone.join("、") || "なし"}`,
+        `抜け漏れ: ${r.missingChecks.join("、") || "なし"}`,
+        r.sbar ? `引継ぎメモ:\n${r.sbar}` : ""
+      ].filter(Boolean).join("\n");
+    }
+
+    function downloadJson(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function renderHistory() {
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"); } catch {}
+      $("historyList").innerHTML = hist.map(h => `
+        <div class="tl-item">
+          <div class="row" style="justify-content:space-between;">
+            <strong>${h.title}（${h.category}）</strong>
+            <span class="badge">${h.rank} / ${h.score}点</span>
+          </div>
+          <div class="muted">${h.date}｜時間: ${fmtTime(h.elapsedSec)}｜抜け漏れ: ${h.missingChecks.length}件</div>
+        </div>
+      `).join("") || `<div class="muted">まだ訓練履歴がありません。</div>`;
+    }
+
+    /* ========= イベント紐付け ========= */
+    document.querySelectorAll("#modePills .pill").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#modePills .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+        $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常";
+      };
+    });
+
+    document.querySelectorAll("#catPills .pill").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#catPills .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cat = btn.dataset.cat;
+        renderCaseGrid();
+      };
+    });
+
+    $("searchInput").oninput = (e) => { state.search = e.target.value; renderCaseGrid(); };
+
+    $("btnRandom").onclick = () => {
+      const all = getAllCases();
+      const pick = all[Math.floor(Math.random() * all.length)];
+      startCase(pick.id);
+    };
+
+    $("btnAbort").onclick = () => {
+      clearInterval(state.timerId);
+      updateVitalsUI(null);
+      $("progressBar").style.width = "0%";
+      showView("viewHome");
+    };
+
+    $("btnBackHome").onclick = () => {
+      updateVitalsUI(null);
+      $("progressBar").style.width = "0%";
+      showView("viewHome");
+    };
+
+    // 結果タブ
+    document.querySelectorAll("#resTabs .pill").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#resTabs .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        ["summary", "timeline", "checklist"].forEach(t => {
+          $(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`).classList.toggle("hidden", t !== btn.dataset.tab);
+        });
+      };
+    });
+
+    $("btnCopySummary").onclick = async () => {
+      if (!state.lastResult) return;
+      await navigator.clipboard.writeText(buildShareText(state.lastResult));
+      showToast("共有用テキストをコピーしました");
+    };
+
+    $("btnExportJson").onclick = () => {
+      if (!state.lastResult) return;
+      downloadJson(state.lastResult, `ems_log_${state.lastResult.caseId}.json`);
+    };
+
+    // 履歴
+    $("btnShowHistory").onclick = () => { renderHistory(); showView("viewHistory"); };
+    $("btnHistoryBack").onclick = () => showView("viewHome");
+    $("btnExportAllHistory").onclick = () => {
+      const hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]");
+      downloadJson(hist, "ems_all_history.json");
+    };
+    $("btnClearHistory").onclick = () => {
+      localStorage.removeItem(STORAGE_HISTORY);
+      renderHistory();
+      showToast("履歴を削除しました");
+    };
+
+    // 参照ドロワー
+    const toggleDrawer = (open) => {
+      $("refDrawer").classList.toggle("open", open);
+      $("drawerBackdrop").classList.toggle("open", open);
+      if (open && !$("viewMission").classList.contains("hidden")) {
+        state.refOpenedCount++;
+        if (state.mode === "exam") showToast("試験モード：参照履歴が記録されました（-5点）");
+      }
+    };
+    $("btnRef").onclick = () => toggleDrawer(true);
+    $("btnCloseDrawer").onclick = () => toggleDrawer(false);
+    $("drawerBackdrop").onclick = () => toggleDrawer(false);
+
+    // 指導者モード
+    $("btnInstructor").onclick = () => showView("viewInstructor");
+    $("btnInstBack").onclick = () => showView("viewHome");
+    $("btnLoadTemplate").onclick = () => {
+      const tpl = [{
+        id: "custom_" + Date.now(),
+        category: "内因性",
+        title: "署内オリジナル想定（例：誤嚥・窒息）",
+        level: "初級",
+        dispatch: "80歳男性。餅を喉に詰まらせ呼吸苦。",
+        vitals: { hr: 120, sbp: 150, dbp: 90, spo2: 78, rr: 8, jcs: "30", bt: 36.4 },
+        requiredChecks: ["背部叩打法", "気道異物除去", "酸素投与"],
+        steps: [
+          {
+            prompt: "最優先の処置は？",
+            context: "強い呼吸努力、発声不能。",
+            options: [
+              { text: "直ちに背部叩打法・腹部突き上げ法を実施", score: 100, ok: true, check: "背部叩打法", note: "完全気道閉塞は秒単位の介入が必要。", v: { spo2: 95, rr: 18 } },
+              { text: "水を飲ませて流し込む", score: -30, ok: false, note: "絶対禁忌。", v: { spo2: 65 } }
+            ]
+          }
+        ]
+      }];
+      $("customJsonInput").value = JSON.stringify(tpl, null, 2);
+    };
+    $("btnSaveCustom").onclick = () => {
+      try {
+        const parsed = JSON.parse($("customJsonInput").value);
+        const arr = Array.isArray(parsed) ? parsed : [parsed];
+        const prev = JSON.parse(localStorage.getItem(STORAGE_CUSTOM) || "[]");
+        localStorage.setItem(STORAGE_CUSTOM, JSON.stringify([...prev, ...arr]));
+        renderCaseGrid();
+        showToast(`${arr.length}件のカスタム症例を追加しました`);
+        showView("viewHome");
+      } catch {
+        showToast("JSON形式が正しくありません");
+      }
+    };
+    $("btnResetCustom").onclick = () => {
+      localStorage.removeItem(STORAGE_CUSTOM);
+      renderCaseGrid();
+      showToast("カスタム症例を削除しました");
+    };
+
+    // 初期化
+    renderCaseGrid();
+  </script>
+</body>
+</html>
