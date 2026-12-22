@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>救急想定学習アプリ（15症例・ヒント・テキスト出力付き）</title>
+  <title>救急想定学習アプリ（15症例・選択肢シャッフル対応）</title>
   <style>
     :root {
       --bg: #0b0f14; --panel: #131a23; --panel-2: #19222e; --border: #263345;
@@ -185,6 +185,7 @@
       </div>
       <div class="row" style="margin-bottom:10px;">
         <button class="pill active" id="optIncludeAnswers">解答・解説を含める</button>
+        <button class="btn sm" id="btnReshuffleExport">選択肢を再シャッフル</button>
         <button class="btn primary sm" id="btnCopyExport">一括コピー</button>
         <span class="muted" id="copyStatus"></span>
       </div>
@@ -529,7 +530,22 @@
     ];
 
     const $ = (id) => document.getElementById(id);
-    let state = { mode: "normal", cat: "all", q: "", activeCase: null, stepIdx: 0, answers: [], score: 0, includeAnswers: true };
+    let state = {
+      mode: "normal", cat: "all", q: "",
+      activeCase: null, stepIdx: 0,
+      shuffledSteps: [], currentOptions: [],
+      answers: [], score: 0, includeAnswers: true,
+      exportCases: []
+    };
+
+    function shuffleArray(list) {
+      const copy = [...list];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
 
     function showView(name) {
       ["viewHome", "viewStudy", "viewResult", "viewHistory"].forEach(v => $(v).classList.add("hidden"));
@@ -562,11 +578,18 @@
       `).join("") || `<div class="muted">該当する症例はありません。</div>`;
     }
 
+    function buildExportSnapshot() {
+      return getFilteredCases().map(c => ({
+        ...c,
+        steps: c.steps.map(st => ({ ...st, options: shuffleArray(st.options) }))
+      }));
+    }
+
     function buildStudyText(includeAnswers) {
-      const list = getFilteredCases();
+      const list = state.exportCases;
       const keys = ["A", "B", "C"];
       const lines = [
-        `救急想定学習 問題集（対象：${list.length}症例 / カテゴリ：${state.cat === "all" ? "すべて" : state.cat}）`,
+        `救急想定学習 問題集（対象：${list.length}症例 / カテゴリ：${state.cat === "all" ? "すべて" : state.cat} / 選択肢シャッフル済）`,
         "========================================"
       ];
       list.forEach((c, ci) => {
@@ -592,8 +615,8 @@
     }
 
     function openExportModal() {
-      const list = getFilteredCases();
-      $("exportMeta").textContent = `対象 ${list.length} 症例（カテゴリ：${state.cat === "all" ? "すべて" : state.cat}）`;
+      state.exportCases = buildExportSnapshot();
+      $("exportMeta").textContent = `対象 ${state.exportCases.length} 症例（カテゴリ：${state.cat === "all" ? "すべて" : state.cat}）`;
       $("copyStatus").textContent = "";
       $("exportTextarea").value = buildStudyText(state.includeAnswers);
       $("exportModal").classList.remove("hidden");
@@ -603,6 +626,7 @@
       const c = CASES.find(x => x.id === id);
       if (!c) return;
       state.activeCase = c;
+      state.shuffledSteps = c.steps.map(st => ({ ...st, options: shuffleArray(st.options) }));
       state.stepIdx = 0;
       state.answers = [];
       state.score = 0;
@@ -613,10 +637,11 @@
 
     function renderStep() {
       const c = state.activeCase;
-      const st = c.steps[state.stepIdx];
+      const st = state.shuffledSteps[state.stepIdx];
+      state.currentOptions = st.options;
       const v = c.vitals;
       $("sCat").textContent = c.category;
-      $("sStep").textContent = `${state.stepIdx + 1} / ${c.steps.length}`;
+      $("sStep").textContent = `${state.stepIdx + 1} / ${state.shuffledSteps.length}`;
       $("sTitle").textContent = c.title;
       $("sDispatch").textContent = c.dispatch;
       $("vHr").textContent = v.hr;
@@ -632,7 +657,7 @@
       $("sNextRow").classList.add("hidden");
 
       const keys = ["A", "B", "C"];
-      $("sOpts").innerHTML = st.options.map((o, i) => `
+      $("sOpts").innerHTML = state.currentOptions.map((o, i) => `
         <button class="opt" onclick="chooseOption(${i})">
           <span class="opt-k">${keys[i]}</span>
           <span>${o.text}</span>
@@ -641,9 +666,8 @@
     }
 
     function chooseOption(idx) {
-      const c = state.activeCase;
-      const st = c.steps[state.stepIdx];
-      const opt = st.options[idx];
+      const st = state.shuffledSteps[state.stepIdx];
+      const opt = state.currentOptions[idx];
       if (!opt) return;
 
       document.querySelectorAll("#sOpts .opt").forEach(b => b.disabled = true);
@@ -660,7 +684,7 @@
         fb.textContent = "回答を記録しました。";
         fb.classList.remove("hidden");
       }
-      $("btnNext").textContent = state.stepIdx + 1 >= c.steps.length ? "結果を見る" : "次の設問へ";
+      $("btnNext").textContent = state.stepIdx + 1 >= state.shuffledSteps.length ? "結果を見る" : "次の設問へ";
       $("sNextRow").classList.remove("hidden");
     }
 
@@ -670,7 +694,7 @@
     };
 
     $("btnNext").onclick = () => {
-      if (state.stepIdx + 1 >= state.activeCase.steps.length) {
+      if (state.stepIdx + 1 >= state.shuffledSteps.length) {
         finishCase();
       } else {
         state.stepIdx++;
@@ -751,6 +775,11 @@
       $("optIncludeAnswers").classList.toggle("active", state.includeAnswers);
       $("optIncludeAnswers").textContent = state.includeAnswers ? "解答・解説を含める" : "問題・ヒントのみ";
       $("exportTextarea").value = buildStudyText(state.includeAnswers);
+    };
+    $("btnReshuffleExport").onclick = () => {
+      state.exportCases = buildExportSnapshot();
+      $("exportTextarea").value = buildStudyText(state.includeAnswers);
+      $("copyStatus").textContent = "選択肢を再シャッフルしました。";
     };
     $("btnCopyExport").onclick = async () => {
       const text = $("exportTextarea").value;
