@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>救急想定学習アプリ（シンプル版・ヒント・テキスト出力付き）</title>
+  <title>救急想定学習アプリ（15症例・ヒント・テキスト出力付き）</title>
   <style>
     :root {
       --bg: #0b0f14; --panel: #131a23; --panel-2: #19222e; --border: #263345;
@@ -65,6 +65,7 @@
       <div class="brand">
         <span>救急想定学習</span>
         <span class="badge" id="modeBadge">通常</span>
+        <span class="badge" id="countBadge">15症例</span>
       </div>
       <div class="row">
         <button class="btn sm" id="btnGoHome">症例一覧</button>
@@ -93,7 +94,7 @@
           <button class="pill" data-cat="小児・産科">小児・産科</button>
         </div>
         <div style="margin-top:10px;">
-          <input class="input" id="searchInput" placeholder="キーワード検索（例：胸痛、アナフィラキシー、小児、熱傷）" />
+          <input class="input" id="searchInput" placeholder="キーワード検索（例：胸痛、脳卒中、熱傷、低血糖、小児）" />
         </div>
       </div>
       <div class="grid-cases" id="caseGrid"></div>
@@ -240,7 +241,51 @@
         ]
       },
       {
-        id: "c03", category: "外傷・熱傷", title: "高エネルギー外傷（Load & Go）",
+        id: "c03", category: "内因性", title: "脳卒中（t-PA・血栓回収適応確認）",
+        dispatch: "69歳男性。1時間前に右片麻痺と構音障害が出現。",
+        vitals: { hr: 86, sbp: 174, dbp: 98, spo2: 96, rr: 18, jcs: "3", bt: 36.7 },
+        steps: [
+          { prompt: "問診で最優先に確定すべき情報は？", hint: "再灌流療法の適応は「時間」に強く依存する。", options: [
+            { text: "最終健常確認時刻（Last Known Well）と抗凝固薬内服歴", ok: true, score: 35, reason: "t-PA・血栓回収の可否判定に必須。" },
+            { text: "過去の健康診断の体重推移", ok: false, score: 0, reason: "緊急度判定への寄与が低い。" },
+            { text: "好きな食べ物", ok: false, score: 0, reason: "不適切。" }
+          ]},
+          { prompt: "現場・車内で同時に確認すべき項目は？", hint: "巣症状を模倣する代謝性疾患を除外する。", options: [
+            { text: "簡易血糖測定と瞳孔・麻痺の左右差", ok: true, score: 35, reason: "低血糖発作の除外と重症度評価。" },
+            { text: "降圧薬を内服させる", ok: false, score: 0, reason: "脳灌流圧低下や嚥下障害の危険。" },
+            { text: "座位で首を回旋させる", ok: false, score: 0, reason: "危険。" }
+          ]},
+          { prompt: "収容先選定の方針は？", hint: "24時間CT/MRIと脳血管内治療体制を確認。", options: [
+            { text: "SCUまたは脳卒中専門センターへ事前連絡して搬送", ok: true, score: 30, reason: "治療開始までの時間を短縮する。" },
+            { text: "翌日外来を案内する", ok: false, score: 0, reason: "致命的遅延。" },
+            { text: "整形外科へ打診", ok: false, score: 0, reason: "専門外。" }
+          ]}
+        ]
+      },
+      {
+        id: "c04", category: "内因性", title: "低血糖性意識障害",
+        dispatch: "55歳男性。インスリン治療中。発汗著明で応答不明瞭。",
+        vitals: { hr: 108, sbp: 142, dbp: 82, spo2: 97, rr: 20, jcs: "30", bt: 36.2 },
+        steps: [
+          { prompt: "接触直後に実施すべき評価は？", hint: "JCS 30＋発汗＋インスリン歴。まず気道と血糖。", options: [
+            { text: "気道確保・呼吸評価と迅速な血糖測定", ok: true, score: 40, reason: "可逆性原因の早期同定が最優先。" },
+            { text: "すぐにコップ一杯のジュースを飲ませる", ok: false, score: 0, reason: "意識障害例では誤嚥・窒息の危険。" },
+            { text: "鎮静薬の準備を依頼する", ok: false, score: 0, reason: "不適切。" }
+          ]},
+          { prompt: "搬送中の注意点として適切なのは？", hint: "嘔吐・再低下に備えた体位と監視。", options: [
+            { text: "回復体位（側臥位）を保持し意識・呼吸を再評価", ok: true, score: 35, reason: "誤嚥防止と再低血糖の早期察知。" },
+            { text: "仰臥位のまま放置", ok: false, score: 5, reason: "嘔吐時誤嚥のリスク。" },
+            { text: "歩行訓練を行わせる", ok: false, score: 0, reason: "転倒危険。" }
+          ]},
+          { prompt: "医療処置後の対応方針は？", hint: "長時間作用型製剤や食事摂取不能例は再燃注意。", options: [
+            { text: "原因薬剤・食事摂取状況を聴取し医療機関へ搬送", ok: true, score: 25, reason: "再発予防と基礎疾患評価のため。" },
+            { text: "一律で帰宅同意を得る", ok: false, score: 5, reason: "プロトコル逸脱・再燃リスク。" },
+            { text: "バイタル未再検で終了", ok: false, score: 0, reason: "不適切。" }
+          ]}
+        ]
+      },
+      {
+        id: "c05", category: "外傷・熱傷", title: "高エネルギー外傷（Load & Go）",
         dispatch: "41歳男性。側面衝突で車内閉じ込め後に救出。",
         vitals: { hr: 128, sbp: 84, dbp: 52, spo2: 90, rr: 28, jcs: "10", bt: 35.8 },
         steps: [
@@ -262,7 +307,73 @@
         ]
       },
       {
-        id: "c04", category: "ショック・環境・中毒", title: "アナフィラキシーショック",
+        id: "c06", category: "外傷・熱傷", title: "気道熱傷・広範囲熱傷",
+        dispatch: "48歳男性。閉鎖空間の火災で顔面・頸部に熱傷。",
+        vitals: { hr: 118, sbp: 124, dbp: 76, spo2: 93, rr: 28, jcs: "1", bt: 36.8 },
+        steps: [
+          { prompt: "最も警戒すべき合併症は？", hint: "すす・嗄声・鼻毛焼灼は早期の気道閉塞サイン。", options: [
+            { text: "熱傷性気道浮腫による急激な気道閉塞", ok: true, score: 40, reason: "早期の気道確保判断が救命を左右する。" },
+            { text: "深部静脈血栓症", ok: false, score: 5, reason: "超急性期の最優先ではない。" },
+            { text: "便秘", ok: false, score: 0, reason: "不適切。" }
+          ]},
+          { prompt: "冷却処置で注意すべき点は？", hint: "広範囲熱傷＋全身冷却は低体温を招く。", options: [
+            { text: "局所冷却にとどめ全身の低体温を防止する", ok: true, score: 35, reason: "低体温は予後を悪化させる。" },
+            { text: "氷水を全身にかけて長時間冷却", ok: false, score: 0, reason: "低体温・組織損傷悪化。" },
+            { text: "水疱を破って軟膏を塗る", ok: false, score: 0, reason: "感染リスクが増大。" }
+          ]},
+          { prompt: "搬送先選定は？", hint: "気道管理と集中熱傷治療の両立が必要。", options: [
+            { text: "救命救急センター（熱傷対応）へ早期連絡・搬送", ok: true, score: 25, reason: "挿管・輸液管理体制が必要。" },
+            { text: "皮膚科クリニックへ案内", ok: false, score: 0, reason: "重症熱傷の対応外。" },
+            { text: "自宅安静を指示", ok: false, score: 0, reason: "極めて危険。" }
+          ]}
+        ]
+      },
+      {
+        id: "c07", category: "外傷・熱傷", title: "開放性気胸",
+        dispatch: "34歳男性。作業中の刃物による前胸部刺創。吸気時に音。",
+        vitals: { hr: 126, sbp: 92, dbp: 60, spo2: 86, rr: 34, jcs: "3", bt: 36.5 },
+        steps: [
+          { prompt: "創部への初期対応として適切なのは？", hint: "空気の出し入れを止めつつ、緊張性気胸への移行を監視。", options: [
+            { text: "三辺テーピング（または弁付き被覆）で封鎖し酸素投与", ok: true, score: 40, reason: "換気効率を改善し緊張性気胸を予防する。" },
+            { text: "創部を完全に密閉して放置観察", ok: false, score: 10, reason: "緊張性気胸へ移行する危険がある。" },
+            { text: "刺入物を引き抜く", ok: false, score: 0, reason: "大出血の危険。" }
+          ]},
+          { prompt: "被覆後に悪化した場合に疑う病態は？", hint: "血圧急降下・頸静脈怒張・SpO2再低下。", options: [
+            { text: "緊張性気胸の進行", ok: true, score: 35, reason: "胸腔内圧上昇で静脈還流が途絶する。" },
+            { text: "低血糖発作", ok: false, score: 0, reason: "病態が異なる。" },
+            { text: "過換気症候群", ok: false, score: 0, reason: "危険な誤認。" }
+          ]},
+          { prompt: "搬送方針は？", hint: "外科的処置（胸腔ドレナージ等）が可能な施設へ。", options: [
+            { text: "外傷センターへ迅速搬送し呼吸状態を連続監視", ok: true, score: 25, reason: "早期脱気・止血が必要。" },
+            { text: "経過観察のため現場待機", ok: false, score: 0, reason: "心停止リスクが高い。" },
+            { text: "座位で歩行搬送", ok: false, score: 0, reason: "不適切。" }
+          ]}
+        ]
+      },
+      {
+        id: "c08", category: "外傷・熱傷", title: "骨盤骨折・出血性ショック",
+        dispatch: "52歳男性。バイク単独転倒。下腹部〜骨盤部の激痛。",
+        vitals: { hr: 132, sbp: 78, dbp: 48, spo2: 91, rr: 28, jcs: "10", bt: 35.9 },
+        steps: [
+          { prompt: "出血制御として優先される対応は？", hint: "骨盤輪の不安定性は大量後腹膜出血につながる。", options: [
+            { text: "骨盤固定（ベルト・シーツ等）と全身保温", ok: true, score: 40, reason: "容積減少を抑え止血を補助する。" },
+            { text: "骨盤の動揺を確認するため強く圧迫する", ok: false, score: 0, reason: "再出血・神経損傷の危険。" },
+            { text: "座位にして搬送する", ok: false, score: 0, reason: "循環虚脱が悪化する。" }
+          ]},
+          { prompt: "搬送時の体位・移動で注意すべき点は？", hint: "ログロール等で軸を保ち、二次出血を防ぐ。", options: [
+            { text: "愛護的な水平移動とスクープストレッチャー等の活用", ok: true, score: 35, reason: "骨折端のずれを最小化する。" },
+            { text: "片脚を牽引して搬出", ok: false, score: 0, reason: "危険な手技。" },
+            { text: "立位保持", ok: false, score: 0, reason: "不可能・危険。" }
+          ]},
+          { prompt: "収容先選定は？", hint: "TAE（血管塞栓）や緊急手術体制が重要。", options: [
+            { text: "IVR・輸血対応可能な三次救命センターへ搬送", ok: true, score: 25, reason: "迅速な止血介入が必要。" },
+            { text: "無床診療所へ搬送", ok: false, score: 0, reason: "対応不可。" },
+            { text: "現場で輸液完了まで待機", ok: false, score: 5, reason: "搬送遅延を招く。" }
+          ]}
+        ]
+      },
+      {
+        id: "c09", category: "ショック・環境・中毒", title: "アナフィラキシーショック",
         dispatch: "26歳女性。蜂刺され後に蕁麻疹、嗄声、血圧低下。",
         vitals: { hr: 130, sbp: 74, dbp: 44, spo2: 88, rr: 30, jcs: "10", bt: 36.5 },
         steps: [
@@ -284,7 +395,73 @@
         ]
       },
       {
-        id: "c05", category: "小児・産科", title: "妊婦の常位胎盤早期剥離疑い",
+        id: "c10", category: "ショック・環境・中毒", title: "重症熱中症（熱射病疑い）",
+        dispatch: "19歳男性。炎天下の運動後に倒れ、言動がおかしい。",
+        vitals: { hr: 136, sbp: 88, dbp: 50, spo2: 95, rr: 28, jcs: "100", bt: 41.1 },
+        steps: [
+          { prompt: "最優先で実施すべき介入は？", hint: "BT 41.1℃＋中枢神経障害。急速冷却と気道・呼吸管理。", options: [
+            { text: "気道確保・酸素投与と並行して急速冷却を開始", ok: true, score: 45, reason: "高体温による臓器障害の進行を止める。" },
+            { text: "解熱薬を内服させる", ok: false, score: 0, reason: "熱射病には無効で誤嚥リスクがある。" },
+            { text: "直射日光下で様子を見る", ok: false, score: 0, reason: "致命的。" }
+          ]},
+          { prompt: "冷却方法の工夫として適切なのは？", hint: "体幹・大血管走行部への送風＋冷罨法。", options: [
+            { text: "脱衣・濡れタオル・送風や頸部/腋窩/鼠径部の冷却", ok: true, score: 30, reason: "蒸散と伝導で効率よく体温を下げる。" },
+            { text: "厚手の毛布で覆う", ok: false, score: 0, reason: "放熱を妨げる。" },
+            { text: "アルコール清拭のみ", ok: false, score: 0, reason: "刺激・吸収リスク。" }
+          ]},
+          { prompt: "搬送方針は？", hint: "多臓器不全・DIC・横紋筋融解への集学的治療が必要。", options: [
+            { text: "三次救命センターへ冷却継続のまま搬送", ok: true, score: 25, reason: "搬送中も冷却を止めない。" },
+            { text: "涼しい部屋で寝かせて終了", ok: false, score: 0, reason: "死亡リスクが高い。" },
+            { text: "自力帰宅を促す", ok: false, score: 0, reason: "不適切。" }
+          ]}
+        ]
+      },
+      {
+        id: "c11", category: "ショック・環境・中毒", title: "一酸化炭素（CO）中毒",
+        dispatch: "44歳女性。練炭使用後の室内で頭痛・嘔気・ふらつき。",
+        vitals: { hr: 114, sbp: 106, dbp: 68, spo2: 99, rr: 24, jcs: "10", bt: 36.6 },
+        steps: [
+          { prompt: "SpO2 99%でも注意すべき理由は？", hint: "パルスオキシメータはCOHbを正常酸素と誤認しうる。", options: [
+            { text: "SpO2が高値でも組織低酸素を否定できないため", ok: true, score: 40, reason: "COHbはSpO2測定値を偽高値にする。" },
+            { text: "CO中毒では呼吸が停止しないため", ok: false, score: 0, reason: "誤り。" },
+            { text: "体温が必ず低下するため", ok: false, score: 0, reason: "誤り。" }
+          ]},
+          { prompt: "現場安全と初期対応の順序は？", hint: "隊員自身の曝露防止が最優先。", options: [
+            { text: "換気・救出後に高濃度酸素投与を開始", ok: true, score: 35, reason: "COHb半減期を短縮し二次災害を防ぐ。" },
+            { text: "換気せずに室内で問診を続ける", ok: false, score: 0, reason: "隊員中毒の危険。" },
+            { text: "低流量酸素で経過観察", ok: false, score: 5, reason: "排泄が遅れる。" }
+          ]},
+          { prompt: "搬送先選定で考慮すべき点は？", hint: "重症例では高気圧酸素療法の適応確認。", options: [
+            { text: "CO中毒・高気圧酸素療法の適応を念頭に搬送先調整", ok: true, score: 25, reason: "遅発性脳症の予防も重要。" },
+            { text: "眼科へ搬送", ok: false, score: 0, reason: "不適切。" },
+            { text: "屋外ベンチで休ませる", ok: false, score: 0, reason: "不適切。" }
+          ]}
+        ]
+      },
+      {
+        id: "c12", category: "ショック・環境・中毒", title: "偶発性低体温症",
+        dispatch: "81歳男性。冬季の屋外側溝で発見。震えは乏しい。",
+        vitals: { hr: 44, sbp: 82, dbp: 50, spo2: 91, rr: 10, jcs: "100", bt: 30.8 },
+        steps: [
+          { prompt: "移動・処置で最も注意すべき点は？", hint: "BT 30.8℃・徐脈。機械的刺激で心室細動を誘発しうる。", options: [
+            { text: "愛護的な水平保持と除細動・保温の準備", ok: true, score: 40, reason: "冷却心筋は刺激に過敏で致死性不整脈を起こす。" },
+            { text: "手足を強く揉んで温める", ok: false, score: 0, reason: "冷えた血液が還流しコア温が急降下する。" },
+            { text: "座位にして背中を叩く", ok: false, score: 0, reason: "危険。" }
+          ]},
+          { prompt: "現場での復温方針は？", hint: "濡れた衣類を脱がせ、追加の熱喪失を止める。", options: [
+            { text: "脱衣・防風・断熱と体幹中心の保温", ok: true, score: 35, reason: "Afterdropを最小限にする。" },
+            { text: "熱湯を飲ませる", ok: false, score: 0, reason: "誤嚥・心停止の危険。" },
+            { text: "冷気のまま搬送", ok: false, score: 0, reason: "不適切。" }
+          ]},
+          { prompt: "搬送先選定は？", hint: "高度低体温では復温手段（ECMO等）も考慮。", options: [
+            { text: "高度救命センターへ情報共有して搬送", ok: true, score: 25, reason: "専門的復温管理が必要。" },
+            { text: "無連絡で最寄りの診療所へ", ok: false, score: 5, reason: "体制不足の恐れ。" },
+            { text: "現場で30分待機", ok: false, score: 0, reason: "危険。" }
+          ]}
+        ]
+      },
+      {
+        id: "c13", category: "小児・産科", title: "妊婦の常位胎盤早期剥離疑い",
         dispatch: "33歳女性（妊娠34週）。激しい下腹部痛と性器出血。",
         vitals: { hr: 124, sbp: 86, dbp: 54, spo2: 95, rr: 24, jcs: "1", bt: 36.6 },
         steps: [
@@ -302,6 +479,50 @@
             { text: "周産期センターへ早期連絡・搬送", ok: true, score: 25, reason: "母児同時救命体制が必要。" },
             { text: "一般内科へ搬送", ok: false, score: 0, reason: "産科・新生児対応が困難。" },
             { text: "自宅で安静待機", ok: false, score: 0, reason: "極めて危険。" }
+          ]}
+        ]
+      },
+      {
+        id: "c14", category: "小児・産科", title: "小児のクループ・気道異物疑い",
+        dispatch: "3歳男児。犬吠様咳嗽と吸気性喘鳴、啼泣で悪化。",
+        vitals: { hr: 148, sbp: 98, dbp: 60, spo2: 91, rr: 38, jcs: "2", bt: 38.2 },
+        steps: [
+          { prompt: "接触時の対応で最も重要なのは？", hint: "不安や啼泣は気道狭窄を急激に悪化させる。", options: [
+            { text: "保護者の抱っこ等を活用し安静を保ち酸素投与", ok: true, score: 40, reason: "啼泣による気道閉塞を予防する。" },
+            { text: "無理やり仰臥位に押さえつけて口腔内を視認", ok: false, score: 0, reason: "喉頭痙攣・完全閉塞を誘発しうる。" },
+            { text: "冷水を飲ませる", ok: false, score: 0, reason: "誤嚥リスク。" }
+          ]},
+          { prompt: "観察で重視する徴候は？", hint: "陥没呼吸・チアノーゼ・疲労による呼吸数低下。", options: [
+            { text: "胸骨上窩/肋間陥没と活気・呼吸様式の推移", ok: true, score: 35, reason: "呼吸不全切迫の早期把握。" },
+            { text: "身長測定", ok: false, score: 0, reason: "不要。" },
+            { text: "関節可動域確認", ok: false, score: 0, reason: "不要。" }
+          ]},
+          { prompt: "搬送方針は？", hint: "小児気道管理・耳鼻科/PICU連携が可能な病院へ。", options: [
+            { text: "小児救急対応病院へ事前連絡して搬送", ok: true, score: 25, reason: "早期介入体制を確保する。" },
+            { text: "様子見で受診を翌日に回す", ok: false, score: 0, reason: "危険。" },
+            { text: "保護者車両での通院を勧める", ok: false, score: 5, reason: "急変時対応が困難。" }
+          ]}
+        ]
+      },
+      {
+        id: "c15", category: "小児・産科", title: "小児の熱性けいれん重積疑い",
+        dispatch: "2歳女児。発熱中に全身けいれんが10分以上持続。",
+        vitals: { hr: 156, sbp: 94, dbp: 58, spo2: 90, rr: 34, jcs: "200", bt: 39.6 },
+        steps: [
+          { prompt: "最優先で確認・実施すべきことは？", hint: "長時間持続するけいれん。気道・呼吸と低血糖。", options: [
+            { text: "気道確保・高濃度酸素投与と血糖確認", ok: true, score: 40, reason: "低酸素と低血糖性けいれんの除外が重要。" },
+            { text: "口の中に割り箸や指を入れる", ok: false, score: 0, reason: "損傷・気道閉塞の危険。" },
+            { text: "けいれんを力で押さえ込む", ok: false, score: 0, reason: "骨折・外傷の危険。" }
+          ]},
+          { prompt: "観察・記録で重要な項目は？", hint: "発作型・左右差・持続時間と体温。", options: [
+            { text: "持続時間、けいれんの左右差、復位後の意識推移", ok: true, score: 35, reason: "髄膜炎や器質的疾患の鑑別に役立つ。" },
+            { text: "好きな絵本", ok: false, score: 0, reason: "不要。" },
+            { text: "靴のサイズ", ok: false, score: 0, reason: "不要。" }
+          ]},
+          { prompt: "収容先選定は？", hint: "抗けいれん薬投与や精査が必要な重積疑い。", options: [
+            { text: "小児救急対応・入院可能な病院へ搬送", ok: true, score: 25, reason: "再発・精査に対応するため。" },
+            { text: "解熱を待って不搬送とする", ok: false, score: 0, reason: "危険。" },
+            { text: "現場で30分経過観察", ok: false, score: 0, reason: "不適切。" }
           ]}
         ]
       }
@@ -331,6 +552,7 @@
 
     function renderHome() {
       const list = getFilteredCases();
+      $("countBadge").textContent = `${list.length} / ${CASES.length}症例`;
       $("caseGrid").innerHTML = list.map(c => `
         <button class="case-card" onclick="startCase('${c.id}')">
           <span class="badge">${c.category}</span>
@@ -511,7 +733,11 @@
       };
     });
     $("searchInput").oninput = (e) => { state.q = e.target.value; renderHome(); };
-    $("btnRandom").onclick = () => startCase(CASES[Math.floor(Math.random() * CASES.length)].id);
+    $("btnRandom").onclick = () => {
+      const pool = getFilteredCases();
+      const target = pool.length ? pool : CASES;
+      startCase(target[Math.floor(Math.random() * target.length)].id);
+    };
     $("btnRetry").onclick = () => startCase(state.activeCase.id);
     $("btnGoHome").onclick = $("btnResultHome").onclick = () => showView("viewHome");
     $("btnGoHistory").onclick = () => { renderHistory(); showView("viewHistory"); };
