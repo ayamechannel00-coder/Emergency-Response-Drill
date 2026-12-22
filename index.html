@@ -2,1160 +2,544 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>救急想定訓練 HUD｜ハイブリッド体位モニター版（症例別画像上書き対応）</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>救急想定学習アプリ（シンプル版・ヒント・テキスト出力付き）</title>
   <style>
     :root {
       --bg: #0b0f14; --panel: #131a23; --panel-2: #19222e; --border: #263345;
-      --text: #e6edf5; --muted: #8fa3b8; --cyan: #22d3ee; --cyan-dim: rgba(34,211,238,0.14);
-      --amber: #f59e0b; --amber-dim: rgba(245,158,11,0.15);
-      --red: #ef4444; --red-dim: rgba(239,68,68,0.18);
-      --green: #10b981; --green-dim: rgba(16,185,129,0.15); --radius: 14px;
-      --rr-dur: 3s;
+      --text: #e6edf5; --muted: #94a3b8; --cyan: #22d3ee; --cyan-dim: rgba(34,211,238,0.14);
+      --amber: #f59e0b; --amber-dim: rgba(245,158,11,0.14);
+      --green: #10b981; --green-dim: rgba(16,185,129,0.15);
+      --red: #ef4444; --red-dim: rgba(239,68,68,0.18); --radius: 12px;
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; line-height: 1.5; }
-    button, input, select, textarea { font-family: inherit; color: inherit; }
-
-    .hud {
-      position: sticky; top: 0; z-index: 40; background: rgba(11,15,20,0.96);
-      backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); padding: 8px 12px 10px;
-    }
-    .hud.critical { border-bottom-color: var(--red); animation: hudFlash 0.9s infinite alternate; }
-    .hud.surge { animation: hudShake 0.22s ease-in-out 6; }
-    @keyframes hudFlash { from { background: rgba(11,15,20,0.96); } to { background: rgba(74,16,22,0.94); } }
-    @keyframes hudShake {
-      0%, 100% { transform: translateX(0); }
-      25% { transform: translateX(-4px); }
-      75% { transform: translateX(4px); }
-    }
-    .hud-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.94rem; }
-    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(34,211,238,0.35); }
-    .badge.red { background: var(--red-dim); color: #fca5a5; border-color: rgba(239,68,68,0.5); }
-    .badge.amber { background: var(--amber-dim); color: #fcd34d; border-color: rgba(245,158,11,0.5); }
-    .badge.green { background: var(--green-dim); color: #6ee7b7; border-color: rgba(16,185,129,0.5); }
-
-    .beacon { width: 12px; height: 12px; border-radius: 50%; background: #334155; border: 1px solid #475569; transition: all 0.2s ease; }
-    .beacon.warn { background: var(--amber); box-shadow: 0 0 10px rgba(245,158,11,0.8); }
-    .beacon.alarm { background: var(--red); box-shadow: 0 0 14px rgba(239,68,68,0.95); animation: beaconBlink 0.45s infinite alternate; }
-    @keyframes beaconBlink { from { opacity: 0.35; transform: scale(0.9); } to { opacity: 1; transform: scale(1.18); } }
-
-    .monitor-row { display: grid; grid-template-columns: 190px minmax(0,1fr); gap: 8px; align-items: stretch; margin-top: 8px; }
-    @media (max-width: 640px) { .monitor-row { grid-template-columns: 1fr; } }
-    .ecg-box { position: relative; background: #070b10; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-height: 46px; display: flex; align-items: center; }
-    .ecg-box.alarm { border-color: var(--red); box-shadow: inset 0 0 14px rgba(239,68,68,0.28); }
-    .ecg-meta { position: absolute; top: 3px; left: 7px; font-size: 0.64rem; font-weight: 800; color: var(--green); letter-spacing: 0.03em; pointer-events: none; }
-    .ecg-box.alarm .ecg-meta { color: #fca5a5; }
-    canvas#ecgCanvas { width: 100%; height: 46px; display: block; }
-
-    .timer-box { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 0.94rem; padding: 3px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); color: var(--cyan); }
-    .timer-box.warn { color: var(--amber); border-color: var(--amber); }
-    .timer-box.danger { color: #fca5a5; border-color: var(--red); background: var(--red-dim); }
-    .progress-wrap { margin-top: 6px; height: 5px; background: #1e293b; border-radius: 999px; overflow: hidden; }
-    .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), #38bdf8); transition: width 0.3s ease; }
-
-    .vitals-strip { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 6px; }
-    @media (max-width: 640px) { .vitals-strip { grid-template-columns: repeat(3, minmax(0,1fr)); } }
-    .vital { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; text-align: center; }
-    .vital.warn { border-color: var(--amber); background: var(--amber-dim); }
-    .vital.crit { border-color: var(--red); background: var(--red-dim); }
-    .vital-lbl { font-size: 0.65rem; color: var(--muted); font-weight: 700; }
-    .vital-val { font-size: 0.88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-
-    .hybrid-monitor {
-      margin: 12px 0;
-      background: #0a1017;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-    }
-    .hybrid-monitor.alarm { border-color: rgba(239,68,68,0.85); box-shadow: inset 0 0 18px rgba(239,68,68,0.22); }
-    .layer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-    .posture-switch { display: flex; gap: 6px; flex-wrap: wrap; }
-    .posture-btn { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); font-size: 0.75rem; font-weight: 700; cursor: pointer; }
-    .posture-btn.active { border-color: var(--cyan); background: var(--cyan-dim); color: var(--cyan); }
-
-    .visual-stage {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-      gap: 10px;
-      align-items: stretch;
-      margin-bottom: 10px;
-    }
-    @media (max-width: 760px) { .visual-stage { grid-template-columns: 1fr; } }
-
-    .asset-frame {
-      position: relative;
-      min-height: 158px;
-      background: radial-gradient(circle at 50% 40%, rgba(34,211,238,0.08), rgba(6,10,15,0.96) 78%);
-      border: 1px solid #1e293b;
-      border-radius: 10px;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .asset-tag {
-      position: absolute; top: 6px; left: 8px; z-index: 3;
-      font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px;
-      background: rgba(11,15,20,0.86); border: 1px solid rgba(34,211,238,0.35); color: var(--cyan);
-    }
-    .asset-tag.override { border-color: rgba(16,185,129,0.55); color: #6ee7b7; }
-    .asset-tag.fallback { border-color: rgba(245,158,11,0.45); color: #fcd34d; }
-    .asset-frame img { width: 100%; height: 158px; object-fit: contain; display: block; background: #070c12; }
-    .asset-frame svg { width: 100%; height: 158px; display: block; }
-
-    .chest-breath { transform-box: fill-box; transform-origin: center; animation: breathCycle var(--rr-dur) ease-in-out infinite; }
-    .chest-breath.stopped { animation: none; opacity: 0.35; }
-    @keyframes breathCycle { 0%, 100% { transform: scale(1, 1); } 45% { transform: scale(1.06, 1.12); } }
-    .svg-body { transition: transform 0.4s ease; transform-origin: 190px 104px; }
-    .svg-body.sitting { transform: rotate(-18deg) translate(-10px, -9px); }
-    .svg-body.lateral { transform: scaleY(0.9) translate(0, 8px); }
-    .svg-body.shock { transform: rotate(8deg) translate(4px, 2px); }
-
-    .layer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    @media (max-width: 820px) { .layer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .layer-card { background: #111823; border: 1px solid #1e293b; border-radius: 9px; padding: 8px 10px; }
-    .layer-card .k { font-size: 0.7rem; color: var(--muted); font-weight: 700; }
-    .layer-card .v { font-size: 0.86rem; font-weight: 800; margin-top: 2px; }
-    .status-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .chip { font-size: 0.73rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
-    .chip.ok { background: var(--green-dim); color: #6ee7b7; border-color: rgba(16,185,129,0.5); }
-    .chip.warn { background: var(--amber-dim); color: #fcd34d; border-color: rgba(245,158,11,0.5); }
-    .chip.crit { background: var(--red-dim); color: #fca5a5; border-color: rgba(239,68,68,0.5); }
-
-    .container { max-width: 1020px; margin: 0 auto; padding: 14px 12px 70px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; line-height: 1.55; }
+    button, input, textarea { font-family: inherit; color: inherit; }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 16px 14px 64px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .brand { font-weight: 800; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 0.75rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--cyan-dim); color: var(--cyan); border: 1px solid rgba(34,211,238,0.35); }
+    .badge.ok { background: var(--green-dim); color: #6ee7b7; border-color: rgba(16,185,129,0.45); }
+    .badge.ng { background: var(--red-dim); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
-    .card h2 { margin: 0 0 8px; font-size: 1.05rem; }
-    .card h3 { margin: 12px 0 6px; font-size: 0.92rem; color: var(--cyan); }
-    .muted { color: var(--muted); font-size: 0.85rem; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); font-weight: 700; font-size: 0.85rem; cursor: pointer; }
-    .btn:hover:not(:disabled) { border-color: var(--cyan); }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn { padding: 8px 13px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel-2); font-weight: 700; font-size: 0.86rem; cursor: pointer; }
+    .btn:hover { border-color: var(--cyan); }
     .btn.primary { background: #0e7490; border-color: var(--cyan); color: #fff; }
     .btn.danger { background: rgba(185,28,28,0.25); border-color: var(--red); color: #fecaca; }
-    .btn.sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
-    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
-
-    .mode-pills { display: flex; gap: 6px; flex-wrap: wrap; }
-    .pill { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .btn.sm { padding: 6px 10px; font-size: 0.8rem; }
+    .pill { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); font-size: 0.82rem; font-weight: 700; cursor: pointer; }
     .pill.active { background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan); }
-    .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
-    .input, select, textarea { width: 100%; background: #0d131b; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 0.88rem; }
-    .input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); }
-    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
-
-    .case-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px,1fr)); gap: 10px; margin-top: 10px; }
-    .case-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
-    .case-item:hover { border-color: var(--cyan); transform: translateY(-1px); }
-    .case-title { font-weight: 800; font-size: 0.95rem; }
-
-    .stage-banner { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
-    .stage-pill { padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); }
-    .stage-pill.active { border-color: var(--cyan); background: var(--cyan-dim); color: var(--cyan); }
-    .stage-pill.done { border-color: var(--green); background: var(--green-dim); color: #6ee7b7; }
-
-    .obs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px,1fr)); gap: 8px; margin-top: 8px; }
-    .obs-chip { padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--panel-2); text-align: left; cursor: pointer; font-size: 0.84rem; font-weight: 700; }
-    .obs-chip:hover:not(:disabled) { border-color: var(--cyan); }
-    .obs-chip.selected { border-color: var(--cyan); background: var(--cyan-dim); color: var(--cyan); }
-    .obs-chip.confirmed-ok { border-color: var(--green); background: var(--green-dim); color: #6ee7b7; }
-    .obs-chip.confirmed-ng { border-color: var(--amber); background: var(--amber-dim); color: #fcd34d; }
-
-    .finding-item { padding: 8px 10px; border-radius: 8px; background: #0e151f; border-left: 3px solid var(--green); font-size: 0.84rem; margin-top: 6px; }
-    .finding-item.unneeded { border-left-color: var(--amber); }
-    .obs-eval { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #0e151f; border: 1px solid var(--border); font-size: 0.83rem; }
-
-    .options { display: grid; gap: 10px; margin-top: 10px; }
-    .opt-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 13px; border-radius: 12px; background: var(--panel-2); border: 1.5px solid var(--border); text-align: left; cursor: pointer; font-weight: 700; }
-    .opt-card:hover:not(:disabled) { border-color: var(--cyan); background: #1d2836; }
-    .opt-card:disabled { opacity: 0.45; cursor: not-allowed; }
-    .opt-key { flex: 0 0 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--cyan-dim); color: var(--cyan); font-weight: 900; }
-
-    .reassess-box { margin-top: 12px; padding: 14px; border-radius: 12px; border: 1.5px solid var(--amber); background: var(--amber-dim); }
-    .event-banner { margin-top: 10px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--red); background: var(--red-dim); color: #fecaca; font-weight: 700; }
-    .feedback-box { padding: 10px 12px; border-radius: 10px; margin-top: 10px; font-size: 0.88rem; border: 1px solid var(--border); }
-    .feedback-box.ok { border-color: var(--green); background: var(--green-dim); }
-    .feedback-box.ng { border-color: var(--red); background: var(--red-dim); }
-
-    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-    .rank-badge { width: 64px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 900; background: var(--cyan-dim); color: var(--cyan); border: 2px solid var(--cyan); }
-    .check-row { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 0.86rem; }
-    .tl-item { padding: 10px; border-left: 3px solid var(--cyan); background: var(--panel-2); border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
-    .tl-item.ng { border-left-color: var(--red); }
-
-    .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 60; display: none; }
-    .drawer-backdrop.open { display: block; }
-    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 94vw); background: #0f151d; border-left: 1px solid var(--border); z-index: 70; padding: 16px; overflow-y: auto; transform: translateX(100%); transition: transform 0.22s ease; }
-    .drawer.open { transform: translateX(0); }
-    .ref-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 6px 0 14px; }
-    .ref-table th, .ref-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
-    .ref-table th { background: var(--panel-2); color: var(--cyan); }
-
+    .input, textarea { width: 100%; background: #0d131b; border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; font-size: 0.9rem; }
+    .grid-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin-top: 10px; }
+    .case-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; cursor: pointer; text-align: left; }
+    .case-card:hover { border-color: var(--cyan); }
+    .case-title { font-weight: 800; font-size: 0.96rem; margin: 5px 0 3px; }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .vitals { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+    @media (max-width: 640px) { .vitals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .v-box { background: #0d131b; border: 1px solid var(--border); border-radius: 8px; padding: 7px 6px; text-align: center; }
+    .v-lbl { font-size: 0.68rem; color: var(--muted); font-weight: 700; }
+    .v-val { font-size: 0.95rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .hint-box { margin: 8px 0 10px; border: 1px solid rgba(245,158,11,0.38); background: var(--amber-dim); border-radius: 9px; overflow: hidden; }
+    .hint-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 7px 11px; background: transparent; border: 0; font-size: 0.82rem; font-weight: 700; color: #fcd34d; cursor: pointer; text-align: left; }
+    .hint-body { padding: 0 11px 9px; font-size: 0.85rem; color: #fef3c7; }
+    .opts { display: grid; gap: 8px; margin-top: 8px; }
+    .opt { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 12px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--panel-2); cursor: pointer; font-weight: 700; }
+    .opt:hover:not(:disabled) { border-color: var(--cyan); }
+    .opt:disabled { opacity: 0.65; cursor: default; }
+    .opt-k { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--cyan-dim); color: var(--cyan); font-weight: 900; flex: 0 0 28px; }
+    .feedback { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
+    .feedback.ok { background: var(--green-dim); border-color: var(--green); }
+    .feedback.ng { background: var(--red-dim); border-color: var(--red); }
+    .hist-item { padding: 10px 12px; border-radius: 9px; background: var(--panel-2); border-left: 3px solid var(--cyan); margin-bottom: 8px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(4, 7, 12, 0.78); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 50; }
+    .modal-card { width: min(760px, 100%); max-height: 88vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .modal-textarea { flex: 1; min-height: 300px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.5; white-space: pre; overflow: auto; }
     .hidden { display: none !important; }
-    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0e7490; color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 0.84rem; z-index: 90; display: none; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
-    .toast.show { display: block; }
   </style>
 </head>
 <body>
-  <header class="hud" id="hud">
-    <div class="hud-top">
+  <div class="wrap">
+    <header class="topbar">
       <div class="brand">
-        <span class="beacon" id="beacon" aria-hidden="true"></span>
-        <span>🚑 EMS想定訓練 HUD</span>
-        <span class="badge" id="hudModeBadge">通常</span>
-        <span class="badge amber" id="riskBadge">急変リスク: --%</span>
-        <span class="badge red hidden" id="hudAlertBadge">CRITICAL ALERT</span>
+        <span>救急想定学習</span>
+        <span class="badge" id="modeBadge">通常</span>
       </div>
       <div class="row">
-        <div class="timer-box" id="timerBox">00:00</div>
-        <button class="btn sm" id="btnRef">参照</button>
-        <button class="btn sm" id="btnInstructor">指導者</button>
-        <button class="btn sm hidden" id="btnAbort">中断</button>
+        <button class="btn sm" id="btnGoHome">症例一覧</button>
+        <button class="btn sm" id="btnGoHistory">履歴</button>
       </div>
-    </div>
-    <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    </header>
 
-    <div class="monitor-row">
-      <div class="ecg-box" id="ecgBox">
-        <div class="ecg-meta" id="ecgLabel">ECG STANDBY</div>
-        <canvas id="ecgCanvas" width="320" height="46"></canvas>
-      </div>
-      <div class="vitals-strip">
-        <div class="vital" id="v-hr"><div class="vital-lbl">HR (bpm)</div><div class="vital-val">--</div></div>
-        <div class="vital" id="v-bp"><div class="vital-lbl">BP (mmHg)</div><div class="vital-val">--/--</div></div>
-        <div class="vital" id="v-spo2"><div class="vital-lbl">SpO2 (%)</div><div class="vital-val">--</div></div>
-        <div class="vital" id="v-rr"><div class="vital-lbl">RR (/min)</div><div class="vital-val">--</div></div>
-        <div class="vital" id="v-jcs"><div class="vital-lbl">JCS</div><div class="vital-val">--</div></div>
-        <div class="vital" id="v-bt"><div class="vital-lbl">BT (℃)</div><div class="vital-val">--</div></div>
-      </div>
-    </div>
-  </header>
-
-  <main class="container">
+    <!-- 一覧画面 -->
     <section id="viewHome">
       <div class="card">
-        <h2>事案対応シミュレーション設定（2段階選択方式）</h2>
-        <p class="muted" style="margin:0 0 10px;">
-          体位画像は「症例ID別上書き → 全体共通 → SVG自動フォールバック」の順で適用されます。
-        </p>
         <div class="row" style="justify-content:space-between;">
-          <div class="mode-pills" id="modePills">
-            <button class="pill active" data-mode="normal">通常モード（不要 -3 / 未選択 -4）</button>
-            <button class="pill" data-mode="timeattack">タイムアタック（3分）</button>
-            <button class="pill" data-mode="exam">試験モード（不要 -5 / 未選択 -6）</button>
+          <div class="row" id="modePills">
+            <button class="pill active" data-mode="normal">通常（解説あり）</button>
+            <button class="pill" data-mode="exam">テスト（終了後まとめ）</button>
           </div>
-          <button class="btn primary" id="btnRandom">🎲 ランダム出場</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <h2 style="margin:0;">症例選択（全<span id="caseCount">20</span>症例・全体観察上限 <span id="homeGlobalObsMax">2</span>件）</h2>
-          <button class="btn sm" id="btnShowHistory">訓練履歴</button>
-        </div>
-        <div class="filter-bar">
-          <div class="mode-pills" id="catPills">
-            <button class="pill active" data-cat="all">すべて</button>
-            <button class="pill" data-cat="内因性">内因性</button>
-            <button class="pill" data-cat="外傷・熱傷">外傷・熱傷</button>
-            <button class="pill" data-cat="ショック・環境・中毒">ショック・環境・中毒</button>
-            <button class="pill" data-cat="小児・産科">小児・産科</button>
-          </div>
-          <input class="input" id="searchInput" placeholder="キーワード検索（例：胸痛、アナフィラキシー、小児、熱傷…）" style="max-width:340px;" />
-        </div>
-        <div class="case-grid" id="caseGrid"></div>
-      </div>
-    </section>
-
-    <section id="viewMission" class="hidden">
-      <div class="card">
-        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
           <div class="row">
-            <span class="badge" id="mCategory">--</span>
-            <span class="badge amber" id="mStepBadge">STEP 1/3</span>
-          </div>
-          <span class="muted" id="mTitle">--</span>
-        </div>
-        <h2 id="mPrompt" style="font-size:1.08rem; margin:6px 0 2px;">--</h2>
-        <p id="mContext" class="muted" style="margin:0;">--</p>
-
-        <div class="hybrid-monitor" id="hybridMonitor">
-          <div class="layer-head">
-            <div class="row">
-              <span class="badge" id="monitorStateBadge">ハイブリッド体位モニター</span>
-              <span class="muted" id="postureNoteText">仰臥位（基準）</span>
-            </div>
-            <div class="posture-switch" id="postureSwitch">
-              <button class="posture-btn active" data-posture="supine">仰臥位</button>
-              <button class="posture-btn" data-posture="sitting">起座位</button>
-              <button class="posture-btn" data-posture="lateral">側臥位</button>
-              <button class="posture-btn" data-posture="shock">ショック体位</button>
-            </div>
-          </div>
-
-          <div class="visual-stage">
-            <div class="asset-frame" id="assetFrame">
-              <div class="asset-tag fallback" id="assetTag">SVGフォールバック（画像未設定）</div>
-              <img id="postureImg" alt="体位イラスト差し込み枠" class="hidden" />
-              <svg id="fallbackSvg" viewBox="0 0 380 158" xmlns="http://www.w3.org/2000/svg" aria-label="フォールバック体位SVG">
-                <line x1="28" y1="126" x2="352" y2="126" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
-                <line x1="72" y1="126" x2="64" y2="148" stroke="#334155" stroke-width="3.5"/>
-                <line x1="308" y1="126" x2="316" y2="148" stroke="#334155" stroke-width="3.5"/>
-                <g id="svgBody" class="svg-body">
-                  <circle cx="96" cy="84" r="15" fill="#d6ad92" stroke="#94a3b8" stroke-width="1.6"/>
-                  <rect x="114" y="75" width="96" height="28" rx="13" fill="#d6ad92" stroke="#94a3b8" stroke-width="1.6"/>
-                  <g id="svgChestBreath" class="chest-breath">
-                    <ellipse cx="152" cy="89" rx="22" ry="10" fill="rgba(34,211,238,0.28)" stroke="#22d3ee" stroke-width="1.4"/>
-                  </g>
-                  <rect x="208" y="81" width="118" height="15" rx="7" fill="#334155" stroke="#94a3b8" stroke-width="1.4"/>
-                  <path id="svgCollar" d="M109,75 L122,75 L124,103 L109,102 Z" fill="rgba(245,158,11,0.8)" stroke="#fef08a" stroke-width="1.2" class="hidden"/>
-                  <path id="svgO2" d="M81,82 L64,89 L81,96 Z" fill="rgba(34,211,238,0.45)" stroke="#22d3ee" stroke-width="1.5" class="hidden"/>
-                  <circle id="svgEcg" cx="152" cy="89" r="3.5" fill="#10b981" class="hidden"/>
-                </g>
-              </svg>
-            </div>
-
-            <div class="layer-grid" style="grid-template-columns: repeat(2, minmax(0,1fr));">
-              <div class="layer-card"><div class="k">呼吸周期（RR連動）</div><div class="v" id="layerRrInfo">-- /min</div></div>
-              <div class="layer-card"><div class="k">意識・反応（JCS）</div><div class="v" id="layerJcsInfo">--</div></div>
-              <div class="layer-card"><div class="k">処置レイヤー</div><div class="v" id="layerTxInfo">未実施</div></div>
-              <div class="layer-card"><div class="k">画像ソース状態</div><div class="v" id="layerImgStatus">SVG自動</div></div>
-            </div>
-          </div>
-
-          <div class="status-chips" id="layerFindingChips">
-            <span class="chip">観察確定前（所見非表示）</span>
+            <button class="btn sm" id="btnExportText">テキスト出力</button>
+            <button class="btn primary sm" id="btnRandom">ランダム出題</button>
           </div>
         </div>
-
-        <div class="stage-banner">
-          <span class="stage-pill active" id="stage1Pill">① 観察を選択して確定</span>
-          <span class="stage-pill" id="stage2Pill">② 処置を選択</span>
-          <span class="stage-pill" id="stage3Pill">③ バイタル再評価</span>
+        <div class="row" style="margin-top:10px;" id="catPills">
+          <button class="pill active" data-cat="all">すべて</button>
+          <button class="pill" data-cat="内因性">内因性</button>
+          <button class="pill" data-cat="外傷・熱傷">外傷・熱傷</button>
+          <button class="pill" data-cat="ショック・環境・中毒">ショック・環境・中毒</button>
+          <button class="pill" data-cat="小児・産科">小児・産科</button>
         </div>
+        <div style="margin-top:10px;">
+          <input class="input" id="searchInput" placeholder="キーワード検索（例：胸痛、アナフィラキシー、小児、熱傷）" />
+        </div>
+      </div>
+      <div class="grid-cases" id="caseGrid"></div>
+    </section>
 
-        <div class="card" style="background:#0f1620; margin:12px 0;">
-          <div class="row" style="justify-content:space-between;">
-            <strong>🔍 観察選択（最大 <span id="obsMaxLabel">2</span> 件まで選択可・<span id="obsMaxSource">全体設定</span>）</strong>
-            <span class="muted" id="obsStats">不要観察: 0 / 未選択: 0 / 観察減点: -0点</span>
+    <!-- 学習画面 -->
+    <section id="viewStudy" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div class="row">
+            <span class="badge" id="sCat">--</span>
+            <span class="badge" id="sStep">1 / 3</span>
           </div>
-          <div class="obs-grid" id="obsGrid"></div>
-          <div class="row" style="margin-top:10px;">
-            <button class="btn primary sm" id="btnConfirmObs">観察を確定して所見を開示</button>
-            <button class="btn sm" id="btnClearObs">選択クリア</button>
-          </div>
-          <div id="obsEvalBox" class="obs-eval hidden"></div>
-          <div id="obsFindings"></div>
+          <span class="muted" id="sTitle">--</span>
+        </div>
+        <p id="sDispatch" class="muted" style="margin:8px 0 6px;"></p>
+
+        <div class="vitals">
+          <div class="v-box"><div class="v-lbl">HR</div><div class="v-val" id="vHr">--</div></div>
+          <div class="v-box"><div class="v-lbl">BP</div><div class="v-val" id="vBp">--</div></div>
+          <div class="v-box"><div class="v-lbl">SpO2</div><div class="v-val" id="vSpo2">--</div></div>
+          <div class="v-box"><div class="v-lbl">RR</div><div class="v-val" id="vRr">--</div></div>
+          <div class="v-box"><div class="v-lbl">JCS</div><div class="v-val" id="vJcs">--</div></div>
+          <div class="v-box"><div class="v-lbl">BT</div><div class="v-val" id="vBt">--</div></div>
         </div>
 
-        <div id="actionPhase">
-          <h3>🩺 処置・判断の選択 <span class="muted" id="actionLockNote">（先に観察を確定してください）</span></h3>
-          <div class="options" id="mOptions"></div>
+        <h2 id="sPrompt" style="margin:8px 0 4px; font-size:1.08rem;">--</h2>
+
+        <div class="hint-box">
+          <button type="button" class="hint-toggle" id="btnHintToggle" aria-expanded="false">
+            <span>💡 ヒントを見る</span>
+            <span id="hintStateText">開く</span>
+          </button>
+          <div class="hint-body hidden" id="hintBody">--</div>
         </div>
 
-        <div id="reassessPhase" class="reassess-box hidden">
-          <div style="font-weight:800; color:#fcd34d;">⏱ 処置実施済み — 効果発現待ち（<span id="reassessWait">3</span>秒）</div>
-          <div class="muted" style="margin:4px 0 8px;">バイタル再評価を実行すると、処置効果と急変確率判定が反映されます。</div>
-          <button class="btn primary" id="btnReassess" disabled>📊 バイタル再評価を実行</button>
+        <div class="opts" id="sOpts"></div>
+        <div class="feedback hidden" id="sFeedback"></div>
+        <div class="row hidden" id="sNextRow" style="margin-top:12px; justify-content:flex-end;">
+          <button class="btn primary" id="btnNext">次へ</button>
         </div>
-
-        <div id="eventBanner" class="event-banner hidden"></div>
-        <div id="mFeedback" class="feedback-box hidden"></div>
       </div>
 
       <div class="card">
-        <h3>無線連絡・引継ぎメモ（SBAR / MIST）</h3>
-        <textarea id="sbarMemo" rows="3" placeholder="例）S: 62歳男性、持続する胸痛 B: 高血圧既往 A: BP 88/54, SpO2 91%, ACS疑い R: 酸素投与・12誘導確認、PCI対応病院収容要請"></textarea>
+        <label for="sbarInput" class="muted" style="display:block; margin-bottom:6px; font-weight:700;">引継ぎメモ（任意）</label>
+        <textarea id="sbarInput" rows="2" placeholder="SBAR / MIST の要点をメモできます"></textarea>
       </div>
     </section>
 
+    <!-- 結果画面 -->
     <section id="viewResult" class="hidden">
       <div class="card">
-        <div class="row" style="justify-content:space-between; align-items:center;">
-          <div class="row" style="gap:14px;">
-            <div class="rank-badge" id="resRank">A</div>
-            <div>
-              <h2 style="margin:0;" id="resTitle">事案対応完了</h2>
-              <div class="muted" id="resMeta">スコア: --点</div>
-            </div>
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <div class="muted" id="rTitle">--</div>
+            <h2 style="margin:2px 0 0;" id="rScore">-- 点</h2>
           </div>
           <div class="row">
-            <button class="btn sm primary" id="btnCopySummary">共有テキストコピー</button>
-            <button class="btn sm" id="btnExportJson">JSON保存</button>
-            <button class="btn sm" id="btnBackHome">症例一覧へ</button>
+            <button class="btn sm" id="btnRetry">もう一度</button>
+            <button class="btn primary sm" id="btnResultHome">一覧へ</button>
           </div>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="tabs" id="resTabs">
-          <button class="pill active" data-tab="summary">サマリー</button>
-          <button class="pill" data-tab="timeline">行動タイムライン</button>
-          <button class="pill" data-tab="checklist">必須チェック項目</button>
-        </div>
-        <div id="tabSummary"></div>
-        <div id="tabTimeline" class="hidden"></div>
-        <div id="tabChecklist" class="hidden"></div>
+        <div id="rDetails" style="margin-top:12px;"></div>
       </div>
     </section>
 
+    <!-- 履歴画面 -->
     <section id="viewHistory" class="hidden">
       <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <h2 style="margin:0;">訓練履歴（端末内保存）</h2>
-          <div class="row">
-            <button class="btn sm" id="btnExportAllHistory">全履歴JSON出力</button>
-            <button class="btn sm danger" id="btnClearHistory">履歴削除</button>
-            <button class="btn sm" id="btnHistoryBack">戻る</button>
-          </div>
-        </div>
-        <div id="historyList" style="margin-top:12px;"></div>
-      </div>
-    </section>
-
-    <section id="viewInstructor" class="hidden">
-      <div class="card">
         <div class="row" style="justify-content:space-between; margin-bottom:10px;">
-          <h2 style="margin:0;">指導者モード：体位画像差し込み・観察上限・急変確率編集</h2>
-          <button class="btn sm" id="btnInstBack">戻る</button>
+          <h2 style="margin:0; font-size:1.05rem;">学習履歴</h2>
+          <button class="btn danger sm" id="btnClearHistory">履歴削除</button>
         </div>
-
-        <div class="card" style="background:#0f1620; margin-bottom:12px;">
-          <h3 style="margin-top:0;">🖼 全体共通の体位イラスト差し込み枠</h3>
-          <div class="grid-2">
-            <div>
-              <label for="imgUrlSupine">仰臥位 画像URL / パス（全体共通）</label>
-              <input id="imgUrlSupine" class="input" placeholder="./assets/posture_supine.png" />
-            </div>
-            <div>
-              <label for="imgUrlSitting">起座位 画像URL / パス（全体共通）</label>
-              <input id="imgUrlSitting" class="input" placeholder="./assets/posture_sitting.png" />
-            </div>
-            <div>
-              <label for="imgUrlLateral">側臥位 画像URL / パス（全体共通）</label>
-              <input id="imgUrlLateral" class="input" placeholder="./assets/posture_lateral.png" />
-            </div>
-            <div>
-              <label for="imgUrlShock">ショック体位 画像URL / パス（全体共通）</label>
-              <input id="imgUrlShock" class="input" placeholder="./assets/posture_shock.png" />
-            </div>
-          </div>
-          <div class="row" style="margin-top:10px;">
-            <button class="btn primary sm" id="btnSavePostureImgs">全体共通画像を保存</button>
-            <button class="btn sm" id="btnClearPostureImgs">全体共通画像をクリア</button>
-          </div>
-        </div>
-
-        <div style="margin-bottom:10px;">
-          <label for="instCaseSelect">対象症例（c01〜c20＋カスタム：下の個別画像・観察上限・急変確率が連動）</label>
-          <select id="instCaseSelect"></select>
-        </div>
-
-        <div class="card" style="background:#0f1620; margin-bottom:12px;">
-          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
-            <h3 style="margin:0;">🎯 症例ID別 体位画像上書き（<span id="caseImgTargetLabel">c01</span>）</h3>
-            <span class="badge green" id="caseImgOverrideBadge">上書きなし</span>
-          </div>
-          <div class="grid-2">
-            <div>
-              <label for="caseImgSupine">仰臥位 上書きURL / パス</label>
-              <input id="caseImgSupine" class="input" placeholder="未入力なら全体共通を使用" />
-            </div>
-            <div>
-              <label for="caseImgSitting">起座位 上書きURL / パス</label>
-              <input id="caseImgSitting" class="input" placeholder="未入力なら全体共通を使用" />
-            </div>
-            <div>
-              <label for="caseImgLateral">側臥位 上書きURL / パス</label>
-              <input id="caseImgLateral" class="input" placeholder="未入力なら全体共通を使用" />
-            </div>
-            <div>
-              <label for="caseImgShock">ショック体位 上書きURL / パス</label>
-              <input id="caseImgShock" class="input" placeholder="未入力なら全体共通を使用" />
-            </div>
-          </div>
-          <div class="row" style="margin-top:10px;">
-            <button class="btn primary sm" id="btnSaveCasePostureImgs">この症例の上書きを保存</button>
-            <button class="btn sm" id="btnResetCasePostureImgs">この症例の上書きを解除</button>
-            <button class="btn danger sm" id="btnResetAllCasePostureImgs">全症例の上書きを初期化</button>
-          </div>
-        </div>
-
-        <div class="card" style="background:#0f1620; margin-bottom:12px;">
-          <h3 style="margin-top:0;">🔍 観察選択上限数（1〜3件）</h3>
-          <div class="grid-2">
-            <div>
-              <label for="cfgGlobalObsMax">全体共通の観察選択上限</label>
-              <select id="cfgGlobalObsMax">
-                <option value="1">1件（厳格・優先度重視）</option>
-                <option value="2">2件（標準）</option>
-                <option value="3">3件（広め・初学者向け）</option>
-              </select>
-            </div>
-            <div>
-              <label for="cfgCaseObsMax">選択中症例の観察選択上限（個別上書き）</label>
-              <select id="cfgCaseObsMax">
-                <option value="default">全体設定に従う</option>
-                <option value="1">1件（個別）</option>
-                <option value="2">2件（個別）</option>
-                <option value="3">3件（個別）</option>
-              </select>
-            </div>
-          </div>
-          <div class="row" style="margin-top:10px;">
-            <button class="btn primary sm" id="btnSaveObsMax">観察上限を保存</button>
-            <button class="btn sm" id="btnResetCaseObsMax">この症例の個別上限を解除</button>
-            <button class="btn danger sm" id="btnResetAllObsMax">全上限設定を初期化</button>
-          </div>
-        </div>
-
-        <div class="row" style="margin-bottom:10px;">
-          <span class="muted">急変確率プリセット：</span>
-          <button class="btn sm" id="btnPresetLow">初級（低負荷）</button>
-          <button class="btn sm" id="btnPresetMid">標準</button>
-          <button class="btn sm" id="btnPresetHigh">高負荷</button>
-        </div>
-
-        <div class="grid-2">
-          <div>
-            <label for="cfgBaseProb">基礎確率（0.00〜0.80）</label>
-            <input type="number" step="0.01" min="0" max="0.8" id="cfgBaseProb" class="input" />
-          </div>
-          <div>
-            <label for="cfgTimeRate">時間係数（1分あたりの上昇率）</label>
-            <input type="number" step="0.01" min="0" max="0.5" id="cfgTimeRate" class="input" />
-          </div>
-          <div>
-            <label for="cfgObsRate">観察過不足係数（1件あたりの上昇率）</label>
-            <input type="number" step="0.01" min="0" max="0.3" id="cfgObsRate" class="input" />
-          </div>
-          <div>
-            <label for="cfgMaxProb">急変確率 上限（0.10〜0.99）</label>
-            <input type="number" step="0.01" min="0.1" max="0.99" id="cfgMaxProb" class="input" />
-          </div>
-        </div>
-
-        <div class="muted" id="cfgFormulaPreview" style="margin-top:10px;"></div>
-
-        <div class="row" style="margin-top:12px;">
-          <button class="btn primary sm" id="btnSaveRiskCfg">この症例の確率設定を保存</button>
-          <button class="btn sm" id="btnExportRiskCfg">設定JSON出力</button>
-          <button class="btn sm" id="btnResetOneRiskCfg">この症例を既定値に戻す</button>
-          <button class="btn danger sm" id="btnResetAllRiskCfg">全症例の調整を初期化</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin:0 0 8px;">カスタムシナリオJSON（riskConfig対応）</h3>
-        <textarea id="customJsonInput" rows="7" placeholder="カスタムシナリオJSON"></textarea>
-        <div class="row" style="margin-top:8px;">
-          <button class="btn sm" id="btnLoadTemplate">テンプレート挿入</button>
-          <button class="btn primary sm" id="btnSaveCustom">追加・保存</button>
-          <button class="btn danger sm" id="btnResetCustom">カスタム全削除</button>
-        </div>
+        <div id="historyList"></div>
       </div>
     </section>
-  </main>
+  </div>
 
-  <div class="drawer-backdrop" id="drawerBackdrop"></div>
-  <aside class="drawer" id="refDrawer">
-    <div class="row" style="justify-content:space-between; margin-bottom:10px;">
-      <h2 style="margin:0; font-size:1rem;">プロトコル／基準値クイック参照</h2>
-      <button class="btn sm" id="btnCloseDrawer">閉じる</button>
+  <!-- テキスト出力モーダル -->
+  <div class="modal-backdrop hidden" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modal-card">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <div>
+          <h2 id="exportTitle" style="margin:0; font-size:1.05rem;">問題集テキスト出力</h2>
+          <div class="muted" id="exportMeta">現在の絞り込み条件を反映</div>
+        </div>
+        <button class="btn sm" id="btnCloseExport">閉じる</button>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <button class="pill active" id="optIncludeAnswers">解答・解説を含める</button>
+        <button class="btn primary sm" id="btnCopyExport">一括コピー</button>
+        <span class="muted" id="copyStatus"></span>
+      </div>
+      <textarea class="modal-textarea" id="exportTextarea"></textarea>
     </div>
-    <h3>JCS</h3>
-    <table class="ref-table">
-      <tr><th>区分</th><th>状態</th></tr>
-      <tr><td>1桁 (1-3)</td><td>覚醒している</td></tr>
-      <tr><td>2桁 (10-30)</td><td>刺激で覚醒</td></tr>
-      <tr><td>3桁 (100-300)</td><td>刺激で覚醒しない</td></tr>
-    </table>
-    <h3>CPSS</h3>
-    <table class="ref-table">
-      <tr><th>項目</th><th>異常所見</th></tr>
-      <tr><td>顔面下垂</td><td>片側の口角が下がる</td></tr>
-      <tr><td>上肢下垂</td><td>片側が10秒以内に落下</td></tr>
-      <tr><td>構音障害</td><td>ろれつ不良・言葉が出ない</td></tr>
-    </table>
-    <h3>SBAR / MIST</h3>
-    <table class="ref-table">
-      <tr><th>枠組</th><th>確認事項</th></tr>
-      <tr><td>SBAR</td><td>状況・背景・評価・提案</td></tr>
-      <tr><td>MIST</td><td>受傷機転・損傷・徴候・処置</td></tr>
-    </table>
-  </aside>
-
-  <div class="toast" id="toast"></div>
+  </div>
 
   <script>
-    const STORAGE_HISTORY = "ems_hud_history_v11";
-    const STORAGE_CUSTOM = "ems_hud_custom_cases_v11";
-    const STORAGE_RISK_OVERRIDES = "ems_hud_risk_overrides_v11";
-    const STORAGE_OBS_GLOBAL_MAX = "ems_hud_obs_global_max_v11";
-    const STORAGE_OBS_CASE_MAX = "ems_hud_obs_case_max_v11";
-    const STORAGE_POSTURE_IMGS = "ems_hud_posture_imgs_v11";
-    const STORAGE_CASE_POSTURE_IMGS = "ems_hud_case_posture_imgs_v11";
+    const HISTORY_KEY = "ems_simple_history_v1";
 
-    const OBS_DEFS = [
-      { key: "neuro", label: "瞳孔・神経所見" },
-      { key: "bp_diff", label: "左右血圧・脈拍" },
-      { key: "glucose", label: "血糖・SAMPLE" },
-      { key: "chest", label: "呼吸音・胸部" },
-      { key: "scene", label: "現場環境・資機材" }
-    ];
-
-    const POSTURE_META = {
-      supine:  { label: "仰臥位", note: "基準体位（全脊柱固定・初期評価）" },
-      sitting: { label: "起座位", note: "前負荷軽減・呼吸苦緩和（肺水腫・喘息）" },
-      lateral: { label: "側臥位", note: "誤嚥防止・子宮左方移動（妊婦は左）" },
-      shock:   { label: "ショック体位", note: "下肢挙上・静脈還流補助" }
-    };
-
-    const DEFAULT_RISK_CONFIG = { baseSuddenProb: 0.15, timeRatePerMin: 0.15, obsRatePerCount: 0.06, maxProb: 0.85 };
-
-    /* 20症例（c01〜c20） */
-    const BASE_CASES = [
-      { id: "c01", category: "内因性", title: "急性冠症候群（ACS）", level: "中級", dispatch: "62歳男性。自宅居間で突然の胸痛と冷汗。", vitals: { hr: 112, sbp: 88, dbp: 54, spo2: 91, rr: 24, jcs: "1", bt: 36.4 }, relevantObs: ["bp_diff", "chest", "scene"], riskConfig: { baseSuddenProb: 0.15, timeRatePerMin: 0.15, obsRatePerCount: 0.06, maxProb: 0.85 }, requiredChecks: ["酸素投与", "12誘導心電図", "静脈路・バイタル再評価", "PCI対応病院選定"], suddenEvent: { text: "【急変発生】VT/VFへ移行！", wave: "vtvf", delta: { spo2: -22, jcs: "300" } }, observations: { neuro: "JCS 1、瞳孔正円同大。", bp_diff: "左右差なし（88/54 vs 86/52）。", glucose: "血糖 124 mg/dL。", chest: "II/III/aVFでST上昇疑い。", scene: "ニトロ空き瓶あり。" }, steps: [
-        { prompt: "初期対応として最も優先すべきは？", context: "冷汗著明、前胸部圧迫感。", stepObs: ["chest", "bp_diff"], options: [{ text: "酸素投与（高流量）と安静臥床を実施", score: 35, ok: true, check: "酸素投与", note: "低酸素・ショック徴候への早期対応。", delta: { spo2: 5, hr: -5 } }, { text: "歩いて救急車まで誘導する", score: -20, ok: false, note: "心筋酸素消費が増大。", delta: { sbp: -12, hr: 16 } }, { text: "問診のみで10分待機", score: -10, ok: false, note: "処置と並行が必要。", delta: { spo2: -2 } }] },
-        { prompt: "次に行う観察・評価は？", context: "胸痛持続。", stepObs: ["chest", "scene"], options: [{ text: "12誘導心電図記録、左右血圧差確認、静脈路・バイタル再評価", score: 35, ok: true, check: "12誘導心電図", note: "ST上昇と解離除外が重要。", delta: { sbp: 4, dbp: 4 } }, { text: "痛み止めを内服させて経過観察", score: -20, ok: false, note: "不適切な対応。", delta: { sbp: -6 } }, { text: "血糖測定のみで搬送先決定", score: 5, ok: false, note: "12誘導心電図が優先。", delta: {} }] },
-        { prompt: "収容病院選定は？", context: "II, III, aVFでST上昇。", stepObs: ["bp_diff", "scene"], options: [{ text: "PCI対応病院選定（12誘導伝送・静脈路・バイタル再評価を継続）", score: 30, ok: true, check: "PCI対応病院選定", note: "再灌流療法の早期実施。", delta: { spo2: 1 } }, { text: "循環器非対応クリニックへ搬送", score: -25, ok: false, note: "転送遅延のリスク。", delta: { sbp: -10 } }, { text: "現場で30分待機", score: -15, ok: false, note: "機会損失。", delta: {} }] }
-      ]},
-      { id: "c02", category: "内因性", title: "うっ血性心不全・肺水腫", level: "中級", dispatch: "78歳女性。夜間からの呼吸苦とピンク色泡沫状痰。", vitals: { hr: 124, sbp: 186, dbp: 108, spo2: 84, rr: 32, jcs: "2", bt: 36.6 }, relevantObs: ["chest", "scene", "bp_diff"], riskConfig: { baseSuddenProb: 0.18, timeRatePerMin: 0.16, obsRatePerCount: 0.06, maxProb: 0.88 }, requiredChecks: ["起座位保持", "高濃度酸素投与", "呼吸音聴診", "循環器対応病院選定"], suddenEvent: { text: "【急変発生】呼吸筋疲労により低酸素が急悪化！", wave: "hypoxia", delta: { spo2: -10, jcs: "20" } }, observations: { neuro: "JCS 2、不安感強い。", bp_diff: "左右差なし（186/108）。", glucose: "血糖 132 mg/dL。", chest: "両肺野で粗いラ音。", scene: "起座呼吸、利尿薬中断歴あり。" }, steps: [
-        { prompt: "接触時の体位・酸素投与は？", context: "起座呼吸。", stepObs: ["chest", "scene"], options: [{ text: "起座位保持＋高濃度酸素投与を開始", score: 35, ok: true, check: "起座位保持", note: "前負荷軽減と酸素化改善。", delta: { spo2: 9, rr: -6 } }, { text: "仰臥位で下肢挙上", score: -25, ok: false, note: "肺水腫が悪化。", delta: { spo2: -8 } }, { text: "室内気のままで経過観察", score: -15, ok: false, note: "低酸素進行。", delta: { spo2: -5 } }] },
-        { prompt: "追加評価として重要なのは？", context: "BP 186/108。", stepObs: ["chest", "bp_diff"], options: [{ text: "呼吸音聴診と高濃度酸素投与の継続確認", score: 35, ok: true, check: "呼吸音聴診", note: "酸素化推移を評価。", delta: { spo2: 2, sbp: -10 } }, { text: "ペーパーバッグ法", score: -30, ok: false, note: "禁忌。", delta: { spo2: -12 } }, { text: "大量輸液を想定", score: -15, ok: false, note: "過剰輸液は回避。", delta: {} }] },
-        { prompt: "病院選定は？", context: "努力呼吸が残存。", stepObs: ["scene", "chest"], options: [{ text: "循環器対応病院選定（NPPV/挿管対応）", score: 30, ok: true, check: "循環器対応病院選定", note: "早期陽圧換気が必要。", delta: { rr: -4 } }, { text: "在宅診療所へ連絡", score: -30, ok: false, note: "緊急入院が必要。", delta: {} }, { text: "歩かせて搬出", score: -20, ok: false, note: "心負荷増大。", delta: {} }] }
-      ]},
-      { id: "c03", category: "内因性", title: "急性大動脈解離", level: "上級", dispatch: "58歳男性。突然の背部痛。", vitals: { hr: 108, sbp: 172, dbp: 96, spo2: 96, rr: 22, jcs: "1", bt: 36.5 }, relevantObs: ["bp_diff", "neuro", "scene"], riskConfig: { baseSuddenProb: 0.22, timeRatePerMin: 0.20, obsRatePerCount: 0.08, maxProb: 0.92 }, requiredChecks: ["左右血圧差測定", "神経所見確認", "愛護的搬送", "心臓血管外科対応施設"], suddenEvent: { text: "【急変発生】心タンポナーデ／血圧急低下の徴候！", wave: "shock", delta: { spo2: -8, jcs: "20" } }, observations: { neuro: "左上下肢に軽度しびれ。", bp_diff: "右172/96、左124/72（左右差あり）。", glucose: "血糖 118 mg/dL。", chest: "呼吸音清。", scene: "引き裂かれるような背部痛。" }, steps: [
-        { prompt: "まず確認すべきバイタル評価は？", context: "痛みが移動する感覚。", stepObs: ["bp_diff", "neuro"], options: [{ text: "左右血圧差測定と脈拍左右差の確認", score: 40, ok: true, check: "左右血圧差測定", note: "分枝血管閉塞を評価。", delta: { sbp: -4 } }, { text: "片腕のみ測定", score: -20, ok: false, note: "見落としリスク。", delta: {} }, { text: "背部叩打で評価", score: -25, ok: false, note: "破裂リスク。", delta: { sbp: 20 } }] },
-        { prompt: "搬送中の管理は？", context: "左右差あり。", stepObs: ["neuro", "scene"], options: [{ text: "愛護的搬送・神経所見確認・血圧変動回避", score: 30, ok: true, check: "愛護的搬送", note: "解離進展を抑制。", delta: { hr: -8 } }, { text: "急加速急減速で最速搬送", score: -15, ok: false, note: "G負荷増大。", delta: {} }, { text: "患部マッサージ", score: -20, ok: false, note: "禁忌。", delta: {} }] },
-        { prompt: "収容先は？", context: "左上下肢のしびれ。", stepObs: ["bp_diff", "neuro"], options: [{ text: "心臓血管外科対応施設へ直送（神経所見確認も継続）", score: 30, ok: true, check: "心臓血管外科対応施設", note: "緊急手術体制が必須。", delta: { spo2: 1 } }, { text: "CTなし診療所", score: -30, ok: false, note: "診断不可。", delta: {} }, { text: "整形外科病院", score: -25, ok: false, note: "遅延。", delta: {} }] }
-      ]},
-      { id: "c04", category: "内因性", title: "気管支喘息重積発作", level: "中級", dispatch: "29歳女性。発作増悪し会話困難。", vitals: { hr: 132, sbp: 118, dbp: 76, spo2: 86, rr: 34, jcs: "1", bt: 36.8 }, relevantObs: ["chest", "scene"], riskConfig: { baseSuddenProb: 0.20, timeRatePerMin: 0.18, obsRatePerCount: 0.06, maxProb: 0.90 }, requiredChecks: ["酸素投与", "呼吸音（Silent chest評価）", "補助呼吸筋確認", "迅速搬送"], suddenEvent: { text: "【急変発生】サイレントチェスト・意識低下！", wave: "hypoxia", delta: { spo2: -10, jcs: "20" } }, observations: { neuro: "JCS 1、努力呼吸著明。", bp_diff: "左右差なし。", glucose: "血糖 105 mg/dL。", chest: "呼気延長、一部減弱（Silent chest注意）。", scene: "吸入薬空。単語のみ発話。" }, steps: [
-        { prompt: "特に警戒すべき所見は？", context: "単語ごとの会話。", stepObs: ["chest", "scene"], options: [{ text: "呼吸音（Silent chest評価）と補助呼吸筋確認", score: 35, ok: true, check: "呼吸音（Silent chest評価）", note: "呼吸停止寸前のサイン。", delta: { spo2: 4 } }, { text: "喘鳴消失＝回復と判断", score: -30, ok: false, note: "危険な誤認。", delta: { spo2: -10 } }, { text: "無熱なので軽症", score: -20, ok: false, note: "無関係。", delta: {} }] },
-        { prompt: "初期対応は？", context: "SpO2 86%。", stepObs: ["chest"], options: [{ text: "座位保持＋酸素投与＋補助呼吸筋確認", score: 35, ok: true, check: "酸素投与", note: "低酸素解除。", delta: { spo2: 5, rr: -5 } }, { text: "仰臥位で固定", score: -20, ok: false, note: "悪化。", delta: { spo2: -6 } }, { text: "深呼吸練習", score: -10, ok: false, note: "疲労増大。", delta: {} }] },
-        { prompt: "搬送方針は？", context: "SpO2 94%。", stepObs: ["scene", "chest"], options: [{ text: "迅速搬送（意識・呼吸・SpO2監視）", score: 30, ok: true, check: "迅速搬送", note: "再増悪に備える。", delta: { hr: -10 } }, { text: "観察終了", score: -15, ok: false, note: "危険。", delta: {} }, { text: "大量飲水", score: -15, ok: false, note: "誤嚥リスク。", delta: {} }] }
-      ]},
-      { id: "c05", category: "内因性", title: "緊張性気胸", level: "上級", dispatch: "22歳男性。突然の右胸痛と呼吸困難。", vitals: { hr: 138, sbp: 78, dbp: 48, spo2: 82, rr: 36, jcs: "10", bt: 36.5 }, relevantObs: ["chest", "bp_diff", "scene"], riskConfig: { baseSuddenProb: 0.25, timeRatePerMin: 0.22, obsRatePerCount: 0.08, maxProb: 0.95 }, requiredChecks: ["左右呼吸音聴診", "頸静脈怒張・気管偏位確認", "高濃度酸素投与", "三次救急連絡"], suddenEvent: { text: "【急変発生】PEA（無脈性電気活動）へ移行危険！", wave: "arrest", delta: { spo2: -10, jcs: "300" } }, observations: { neuro: "JCS 10、冷汗著明。", bp_diff: "脈拍微弱、左右差軽度。", glucose: "血糖 115 mg/dL。", chest: "右呼吸音消失、頸静脈怒張・気管左偏位。", scene: "右胸郭挙上不良。" }, steps: [
-        { prompt: "確認すべき所見は？", context: "右胸郭挙上不良。", stepObs: ["chest", "bp_diff"], options: [{ text: "左右呼吸音聴診と頸静脈怒張・気管偏位確認", score: 40, ok: true, check: "左右呼吸音聴診", note: "典型三徴を確認。", delta: { spo2: 4 } }, { text: "血糖測定のみ", score: -15, ok: false, note: "見逃し。", delta: {} }, { text: "右下臥位", score: -10, ok: false, note: "優先度低。", delta: {} }] },
-        { prompt: "最優先対応は？", context: "右呼吸音消失。", stepObs: ["chest", "scene"], options: [{ text: "高濃度酸素投与＋Load & Go（頸静脈怒張・気管偏位確認継続）", score: 35, ok: true, check: "高濃度酸素投与", note: "最速搬送。", delta: { spo2: 5 } }, { text: "長時間問診", score: -25, ok: false, note: "心停止リスク。", delta: { sbp: -12 } }, { text: "胸部圧迫", score: -20, ok: false, note: "禁忌。", delta: {} }] },
-        { prompt: "事前連絡は？", context: "搬入まで6分。", stepObs: ["bp_diff", "chest"], options: [{ text: "三次救急連絡（右呼吸音消失・ショック・頸静脈怒張を伝達）", score: 25, ok: true, check: "三次救急連絡", note: "脱気準備。", delta: { hr: -6 } }, { text: "胸痛のみ伝達", score: -15, ok: false, note: "緊急度不足。", delta: {} }, { text: "到着後報告", score: -20, ok: false, note: "遅延。", delta: {} }] }
-      ]},
-      { id: "c06", category: "内因性", title: "脳卒中・低血糖鑑別", level: "初級", dispatch: "71歳男性。反応鈍く右片麻痺。", vitals: { hr: 96, sbp: 194, dbp: 106, spo2: 95, rr: 18, jcs: "20", bt: 36.7 }, relevantObs: ["neuro", "glucose", "scene"], riskConfig: { baseSuddenProb: 0.20, timeRatePerMin: 0.18, obsRatePerCount: 0.07, maxProb: 0.90 }, requiredChecks: ["CPSS評価", "血糖測定", "最終未発症確認時刻", "SCU/脳卒中対応施設"], suddenEvent: { text: "【急変発生】搬送中に嘔吐・気道閉塞リスク上昇！", wave: "hypoxia", delta: { spo2: -10, jcs: "100" } }, observations: { neuro: "CPSS陽性（右口角・右上肢下垂）。", bp_diff: "左右差なし（194/106 vs 190/104）。", glucose: "血糖 138 mg/dL。最終未発症45分前。", chest: "呼吸音左右差なし。", scene: "嘔吐痕なし。" }, steps: [
-        { prompt: "必須検査は？", context: "右口角下垂・右上肢下垂。", stepObs: ["neuro", "glucose"], options: [{ text: "CPSS評価と血糖測定を実施", score: 35, ok: true, check: "血糖測定", note: "低血糖除外。", delta: {} }, { text: "現場で降圧", score: -20, ok: false, note: "脳灌流低下。", delta: { sbp: -35 } }, { text: "飲水促す", score: -25, ok: false, note: "誤嚥。", delta: { spo2: -8 } }] },
-        { prompt: "不可欠な聴取は？", context: "血糖 138 mg/dL。", stepObs: ["scene", "neuro"], options: [{ text: "最終未発症確認時刻と抗血栓薬確認（CPSS評価も記録）", score: 35, ok: true, check: "最終未発症確認時刻", note: "適応判定。", delta: {} }, { text: "夕食メニュー", score: -10, ok: false, note: "低優先。", delta: {} }, { text: "家族希望のみ", score: -10, ok: false, note: "時間依存。", delta: {} }] },
-        { prompt: "搬送方針は？", context: "発症45分。", stepObs: ["glucose", "scene"], options: [{ text: "SCU/脳卒中対応施設へ直送", score: 30, ok: true, check: "SCU/脳卒中対応施設", note: "Time is Brain。", delta: { spo2: 1 } }, { text: "内科クリニック", score: -25, ok: false, note: "遅延。", delta: {} }, { text: "自宅待機", score: -30, ok: false, note: "不可。", delta: {} }] }
-      ]},
-      { id: "c07", category: "内因性", title: "くも膜下出血（SAH）", level: "中級", dispatch: "52歳女性。突然の激烈な頭痛と嘔吐。", vitals: { hr: 68, sbp: 204, dbp: 112, spo2: 94, rr: 16, jcs: "10", bt: 36.6 }, relevantObs: ["neuro", "scene"], riskConfig: { baseSuddenProb: 0.22, timeRatePerMin: 0.18, obsRatePerCount: 0.07, maxProb: 0.90 }, requiredChecks: ["気道確保準備", "刺激回避", "神経所見確認", "脳神経外科対応施設"], suddenEvent: { text: "【急変発生】再出血により意識レベル急低下！", wave: "hypoxia", delta: { spo2: -8, jcs: "200" } }, observations: { neuro: "JCS 10、項部硬直疑い、瞳孔軽度差。", bp_diff: "左右差なし。", glucose: "血糖 128 mg/dL。", chest: "呼吸音清。", scene: "暗室、嘔吐1回。" }, steps: [
-        { prompt: "初期対応は？", context: "光・音に過敏。", stepObs: ["neuro", "scene"], options: [{ text: "刺激回避と気道確保準備（吸引・頭部軽度挙上）", score: 35, ok: true, check: "刺激回避", note: "再出血予防。", delta: { sbp: -14 } }, { text: "強い光で診察", score: -15, ok: false, note: "血圧上昇。", delta: { sbp: 16 } }, { text: "歩行誘導", score: -25, ok: false, note: "禁忌。", delta: { jcs: "100" } }] },
-        { prompt: "重要な観察は？", context: "嘔吐1回。", stepObs: ["neuro"], options: [{ text: "神経所見確認（JCS/瞳孔・気道確保準備継続）", score: 35, ok: true, check: "神経所見確認", note: "ヘルニア徴候監視。", delta: {} }, { text: "鎮痛薬内服", score: -25, ok: false, note: "不可。", delta: {} }, { text: "血圧未測定", score: -15, ok: false, note: "必須。", delta: {} }] },
-        { prompt: "収容先は？", context: "JCS 10→20。", stepObs: ["scene", "neuro"], options: [{ text: "脳神経外科対応施設へ緊急搬送", score: 30, ok: true, check: "脳神経外科対応施設", note: "早期治療。", delta: { spo2: 2 } }, { text: "小規模内科", score: -25, ok: false, note: "対応不可。", delta: {} }, { text: "帰宅指導", score: -30, ok: false, note: "不可。", delta: {} }] }
-      ]},
-      { id: "c08", category: "内因性", title: "てんかん重積状態", level: "中級", dispatch: "34歳男性。5分以上続く全身けいれん。", vitals: { hr: 136, sbp: 158, dbp: 94, spo2: 83, rr: 10, jcs: "300", bt: 37.8 }, relevantObs: ["glucose", "neuro", "scene"], riskConfig: { baseSuddenProb: 0.20, timeRatePerMin: 0.18, obsRatePerCount: 0.06, maxProb: 0.90 }, requiredChecks: ["外傷予防", "気道確保・酸素投与", "血糖測定", "発作時間記録"], suddenEvent: { text: "【急変発生】けいれん再燃・低酸素進行！", wave: "vtvf", delta: { spo2: -10, jcs: "300" } }, observations: { neuro: "JCS 300、強直間代発作中。", bp_diff: "左右差なし。", glucose: "血糖 78 mg/dL（低血糖除外要）。", chest: "いびき様呼吸。", scene: "路上で周囲に硬い物あり。" }, steps: [
-        { prompt: "安全確保と初期対応は？", context: "口周囲泡沫。", stepObs: ["neuro", "scene"], options: [{ text: "外傷予防と発作時間記録を実施", score: 35, ok: true, check: "外傷予防", note: "挿入物は厳禁。", delta: { spo2: 6 } }, { text: "タオルを口へ挿入", score: -30, ok: false, note: "禁忌。", delta: { spo2: -8 } }, { text: "全力で押さえ込む", score: -20, ok: false, note: "骨折リスク。", delta: {} }] },
-        { prompt: "必須チェックは？", context: "発作持続中。", stepObs: ["glucose", "neuro"], options: [{ text: "血糖測定と既往聴取（発作時間記録継続）", score: 35, ok: true, check: "血糖測定", note: "二次性除外。", delta: {} }, { text: "冷水かける", score: -20, ok: false, note: "誤嚥。", delta: {} }, { text: "15分待機", score: -20, ok: false, note: "緊急。", delta: {} }] },
-        { prompt: "発作後の管理は？", context: "いびき呼吸。", stepObs: ["scene", "glucose"], options: [{ text: "気道確保・酸素投与（側臥位で迅速搬送）", score: 30, ok: true, check: "気道確保・酸素投与", note: "誤嚥防止。", delta: { spo2: 5, rr: 6 } }, { text: "仰臥位放置", score: -20, ok: false, note: "窒息。", delta: {} }, { text: "帰宅", score: -30, ok: false, note: "不可。", delta: {} }] }
-      ]},
-      { id: "c09", category: "内因性", title: "高血糖緊急症（DKA/HHS）", level: "中級", dispatch: "44歳男性。多飲多尿後に意識混濁。", vitals: { hr: 126, sbp: 92, dbp: 58, spo2: 97, rr: 30, jcs: "10", bt: 36.9 }, relevantObs: ["glucose", "chest", "scene"], riskConfig: { baseSuddenProb: 0.14, timeRatePerMin: 0.14, obsRatePerCount: 0.05, maxProb: 0.80 }, requiredChecks: ["血糖測定", "呼吸様式確認", "脱水評価", "迅速搬送"], suddenEvent: { text: "【急変発生】循環虚脱・血圧低下！", wave: "shock", delta: { spo2: -5, jcs: "100" } }, observations: { neuro: "JCS 10、傾眠。", bp_diff: "左右差なし。", glucose: "血糖 High（測定上限超）。", chest: "クスマウル呼吸、アセトン臭。", scene: "インスリン自己中断歴。" }, steps: [
-        { prompt: "疑う病態と検査は？", context: "クスマウル呼吸。", stepObs: ["glucose", "chest"], options: [{ text: "血糖測定と呼吸様式確認を実施", score: 35, ok: true, check: "血糖測定", note: "DKA評価。", delta: {} }, { text: "紙袋呼吸", score: -30, ok: false, note: "禁忌。", delta: { jcs: "100" } }, { text: "飲酒のみと断定", score: -20, ok: false, note: "危険。", delta: {} }] },
-        { prompt: "並行評価は？", context: "血糖 High。", stepObs: ["scene", "glucose"], options: [{ text: "脱水評価と感染兆候確認", score: 35, ok: true, check: "脱水評価", note: "誘因把握。", delta: {} }, { text: "糖分ジュース飲用", score: -30, ok: false, note: "禁忌。", delta: {} }, { text: "長時間待機", score: -15, ok: false, note: "遅延。", delta: {} }] },
-        { prompt: "病院選定は？", context: "意識やや低下。", stepObs: ["chest", "scene"], options: [{ text: "迅速搬送（ICU/血ガス対応）", score: 30, ok: true, check: "迅速搬送", note: "輸液・電解質管理。", delta: { hr: -6 } }, { text: "翌日受診", score: -30, ok: false, note: "危険。", delta: {} }, { text: "クリニック", score: -15, ok: false, note: "困難。", delta: {} }] }
-      ]},
-      { id: "c10", category: "内因性", title: "一過性意識障害（徐脈・SSS）", level: "初級", dispatch: "80歳女性。トイレで失神後、意識回復。", vitals: { hr: 38, sbp: 84, dbp: 50, spo2: 93, rr: 20, jcs: "2", bt: 36.3 }, relevantObs: ["bp_diff", "neuro", "scene"], riskConfig: { baseSuddenProb: 0.16, timeRatePerMin: 0.15, obsRatePerCount: 0.06, maxProb: 0.85 }, requiredChecks: ["心電図モニター装着", "転倒外傷確認", "安静臥床", "循環器対応施設"], suddenEvent: { text: "【急変発生】洞停止（Pause）出現！", wave: "arrest", delta: { spo2: -8, jcs: "100" } }, observations: { neuro: "JCS 2、後頭部打撲痕なし。", bp_diff: "左右差なし、HR 38。", glucose: "血糖 112 mg/dL。", chest: "P波脱落を伴う徐脈。", scene: "β遮断薬の内服歴あり。" }, steps: [
-        { prompt: "最優先観察は？", context: "高度徐脈。", stepObs: ["bp_diff", "neuro"], options: [{ text: "心電図モニター装着と安静臥床", score: 35, ok: true, check: "心電図モニター装着", note: "不整脈評価。", delta: { spo2: 3 } }, { text: "歩行確認", score: -25, ok: false, note: "再失神。", delta: { sbp: -12 } }, { text: "観察終了", score: -25, ok: false, note: "危険。", delta: {} }] },
-        { prompt: "追加確認は？", context: "P波脱落あり。", stepObs: ["neuro", "scene"], options: [{ text: "転倒外傷確認と内服薬聴取", score: 35, ok: true, check: "転倒外傷確認", note: "外傷・薬剤確認。", delta: {} }, { text: "冷タオルのみ", score: -10, ok: false, note: "不十分。", delta: {} }, { text: "家族搬送", score: -25, ok: false, note: "不可。", delta: {} }] },
-        { prompt: "収容先は？", context: "HR 38。", stepObs: ["bp_diff", "scene"], options: [{ text: "循環器対応施設へ搬送", score: 30, ok: true, check: "循環器対応施設", note: "ペーシング対応。", delta: {} }, { text: "一般内科", score: -20, ok: false, note: "不可。", delta: {} }, { text: "整形外科", score: -20, ok: false, note: "優先度誤り。", delta: {} }] }
-      ]},
-      { id: "c11", category: "外傷・熱傷", title: "高エネルギー外傷（Load & Go）", level: "中級", dispatch: "41歳男性。側面衝突で閉じ込め後救出。", vitals: { hr: 128, sbp: 84, dbp: 52, spo2: 90, rr: 28, jcs: "10", bt: 35.8 }, relevantObs: ["scene", "chest", "neuro"], riskConfig: { baseSuddenProb: 0.22, timeRatePerMin: 0.20, obsRatePerCount: 0.08, maxProb: 0.92 }, requiredChecks: ["頸椎保護", "高濃度酸素投与", "Load & Go判断", "三次救命センター"], suddenEvent: { text: "【急変発生】出血性ショック進行・血圧低下！", wave: "shock", delta: { spo2: -7, jcs: "100" } }, observations: { neuro: "JCS 10、痛み反応あり。", bp_diff: "脈拍微弱。", glucose: "血糖 145 mg/dL。", chest: "シートベルト痕、腹部膨満。", scene: "車体変形大、ハンドル打撲。" }, steps: [
-        { prompt: "第一選択は？", context: "車体変形大。", stepObs: ["scene", "neuro"], options: [{ text: "頸椎保護と高濃度酸素投与", score: 35, ok: true, check: "頸椎保護", note: "全脊柱固定・迅速搬出。", delta: { spo2: 5 } }, { text: "現場で詳細記録", score: -25, ok: false, note: "時間浪費。", delta: { sbp: -10 } }, { text: "歩行誘導", score: -30, ok: false, note: "禁忌。", delta: {} }] },
-        { prompt: "搬送判断は？", context: "腹部膨満。", stepObs: ["chest", "scene"], options: [{ text: "Load & Go判断（出血性ショック疑い）", score: 35, ok: true, check: "Load & Go判断", note: "早期止血へ。", delta: {} }, { text: "通常搬送", score: -20, ok: false, note: "見落とし。", delta: {} }, { text: "現場待機", score: -15, ok: false, note: "搬送優先。", delta: {} }] },
-        { prompt: "搬送中対応は？", context: "保温中。", stepObs: ["neuro", "chest"], options: [{ text: "三次救命センターへMIST連絡・保温継続", score: 30, ok: true, check: "三次救命センター", note: "死の三徴予防。", delta: {} }, { text: "冷房強", score: -20, ok: false, note: "低体温助長。", delta: {} }, { text: "無連絡到着", score: -20, ok: false, note: "遅延。", delta: {} }] }
-      ]},
-      { id: "c12", category: "外傷・熱傷", title: "頭部外傷（意識清明期疑い）", level: "中級", dispatch: "19歳男性。転倒後、急に傾眠。", vitals: { hr: 56, sbp: 176, dbp: 98, spo2: 94, rr: 14, jcs: "20", bt: 36.5 }, relevantObs: ["neuro", "scene"], riskConfig: { baseSuddenProb: 0.24, timeRatePerMin: 0.20, obsRatePerCount: 0.08, maxProb: 0.94 }, requiredChecks: ["瞳孔不同確認", "頸椎保護", "酸素投与", "脳外科対応施設"], suddenEvent: { text: "【急変発生】脳ヘルニア徴候・嘔吐！", wave: "hypoxia", delta: { spo2: -9, jcs: "200" } }, observations: { neuro: "右瞳孔散大・対光反射鈍。", bp_diff: "左右差なし。", glucose: "血糖 120 mg/dL。", chest: "呼吸音清。", scene: "自転車転倒、右側頭部打撲。" }, steps: [
-        { prompt: "疑う病態と観察は？", context: "右瞳孔散大。", stepObs: ["neuro", "scene"], options: [{ text: "瞳孔不同確認（急性硬膜外血腫疑い）", score: 40, ok: true, check: "瞳孔不同確認", note: "クッシング現象。", delta: {} }, { text: "疲労と判断", score: -30, ok: false, note: "誤認。", delta: {} }, { text: "砂糖水飲用", score: -20, ok: false, note: "誤嚥。", delta: {} }] },
-        { prompt: "管理は？", context: "嘔吐リスク。", stepObs: ["neuro"], options: [{ text: "頸椎保護・酸素投与・吸引準備", score: 35, ok: true, check: "頸椎保護", note: "二次性脳損傷防止。", delta: { spo2: 3 } }, { text: "揺さぶり覚醒", score: -15, ok: false, note: "危険。", delta: {} }, { text: "現場待機", score: -20, ok: false, note: "緊急手術必要。", delta: {} }] },
-        { prompt: "収容先は？", context: "GCS低下。", stepObs: ["scene", "neuro"], options: [{ text: "脳外科対応施設へ直送", score: 25, ok: true, check: "脳外科対応施設", note: "早期除圧。", delta: {} }, { text: "整形外科", score: -25, ok: false, note: "不可。", delta: {} }, { text: "帰宅", score: -30, ok: false, note: "不可。", delta: {} }] }
-      ]},
-      { id: "c13", category: "外傷・熱傷", title: "広範囲熱傷（気道熱傷疑い）", level: "上級", dispatch: "48歳男性。火災救出、顔面熱傷・鼻毛焦げ。", vitals: { hr: 122, sbp: 108, dbp: 70, spo2: 92, rr: 26, jcs: "2", bt: 36.4 }, relevantObs: ["chest", "scene"], riskConfig: { baseSuddenProb: 0.22, timeRatePerMin: 0.20, obsRatePerCount: 0.07, maxProb: 0.92 }, requiredChecks: ["気道熱傷評価", "高濃度酸素投与", "保温配慮", "熱傷対応三次施設"], suddenEvent: { text: "【急変発生】喉頭浮腫進行・喘鳴増悪！", wave: "hypoxia", delta: { spo2: -12, jcs: "20" } }, observations: { neuro: "JCS 2、嗄声あり。", bp_diff: "左右差なし。", glucose: "血糖 130 mg/dL。", chest: "煤の付着、咳嗽あり。", scene: "閉鎖空間での屋内火災。" }, steps: [
-        { prompt: "警戒すべき病態は？", context: "嗄声・煤あり。", stepObs: ["chest", "scene"], options: [{ text: "気道熱傷評価（喉頭浮腫・窒息警戒）", score: 40, ok: true, check: "気道熱傷評価", note: "早期報告。", delta: {} }, { text: "軽症判断", score: -25, ok: false, note: "致命的。", delta: {} }, { text: "氷水冷却継続", score: -20, ok: false, note: "低体温。", delta: {} }] },
-        { prompt: "初期処置は？", context: "熱傷約30%。", stepObs: ["chest"], options: [{ text: "高濃度酸素投与＋被覆＋保温配慮", score: 35, ok: true, check: "高濃度酸素投与", note: "CO中毒対策。", delta: { spo2: 6 } }, { text: "水疱破砕", score: -25, ok: false, note: "感染。", delta: {} }, { text: "癒着衣類剥離", score: -20, ok: false, note: "損傷悪化。", delta: {} }] },
-        { prompt: "病院選定は？", context: "嗄声増強。", stepObs: ["scene", "chest"], options: [{ text: "熱傷対応三次施設へ事前連絡・搬送", score: 25, ok: true, check: "熱傷対応三次施設", note: "挿管準備。", delta: {} }, { text: "皮膚科", score: -30, ok: false, note: "不可。", delta: {} }, { text: "無連絡", score: -20, ok: false, note: "遅延。", delta: {} }] }
-      ]},
-      { id: "c14", category: "外傷・熱傷", title: "四肢開放骨折・大量出血", level: "中級", dispatch: "33歳男性。右大腿部挟まれ大量出血。", vitals: { hr: 134, sbp: 78, dbp: 48, spo2: 93, rr: 28, jcs: "10", bt: 35.9 }, relevantObs: ["scene", "bp_diff"], riskConfig: { baseSuddenProb: 0.22, timeRatePerMin: 0.20, obsRatePerCount: 0.08, maxProb: 0.92 }, requiredChecks: ["直接圧迫止血", "ターニケット適用検討", "保温", "外傷センター搬送"], suddenEvent: { text: "【急変発生】再出血・ショック悪化！", wave: "shock", delta: { sbp: -14, jcs: "100" } }, observations: { neuro: "JCS 10、冷感あり。", bp_diff: "脈拍頻脈微弱。", glucose: "血糖 136 mg/dL。", chest: "呼吸音清。", scene: "鉄材挟み込み、拍動性出血。" }, steps: [
-        { prompt: "最優先対応は？", context: "拍動性出血。", stepObs: ["scene", "bp_diff"], options: [{ text: "直接圧迫止血（制御不能ならターニケット）", score: 40, ok: true, check: "直接圧迫止血", note: "C最優先。", delta: { sbp: 12, hr: -14 } }, { text: "副子固定優先", score: -25, ok: false, note: "出血死。", delta: { sbp: -14 } }, { text: "洗浄後圧迫", score: -20, ok: false, note: "時間浪費。", delta: {} }] },
-        { prompt: "止血帯の記録は？", context: "止血成功。", stepObs: ["bp_diff"], options: [{ text: "ターニケット適用検討・装着時刻記録", score: 35, ok: true, check: "ターニケット適用検討", note: "勝手に緩めない。", delta: {} }, { text: "5分ごと緩める", score: -25, ok: false, note: "再出血。", delta: { sbp: -10 } }, { text: "記録なし", score: -15, ok: false, note: "不可。", delta: {} }] },
-        { prompt: "搬送中管理は？", context: "冷感あり。", stepObs: ["scene", "bp_diff"], options: [{ text: "外傷センター搬送・保温徹底", score: 25, ok: true, check: "外傷センター搬送", note: "低体温回避。", delta: {} }, { text: "全身氷冷", score: -20, ok: false, note: "凝固障害。", delta: {} }, { text: "歩行搬送", score: -30, ok: false, note: "不可。", delta: {} }] }
-      ]},
-      { id: "c15", category: "ショック・環境・中毒", title: "アナフィラキシーショック", level: "中級", dispatch: "26歳女性。蜂刺され後に蕁麻疹・呼吸苦・血圧低下。", vitals: { hr: 130, sbp: 74, dbp: 44, spo2: 88, rr: 30, jcs: "10", bt: 36.5 }, relevantObs: ["chest", "scene"], riskConfig: { baseSuddenProb: 0.24, timeRatePerMin: 0.20, obsRatePerCount: 0.07, maxProb: 0.94 }, requiredChecks: ["エピペン確認/補助", "酸素投与", "体位管理（仰臥位・下肢挙上）", "二相性反応警戒"], suddenEvent: { text: "【急変発生】気道浮腫進行・低酸素再燃！", wave: "hypoxia", delta: { spo2: -10, jcs: "100" } }, observations: { neuro: "JCS 10、不安感強い。", bp_diff: "脈拍速い、BP 74/44。", glucose: "血糖 110 mg/dL。", chest: "喘鳴・嗄声あり。", scene: "屋外で蜂刺され、エピペン所持確認要。" }, steps: [
-        { prompt: "最優先対応は？", context: "嗄声・喘鳴。", stepObs: ["chest", "scene"], options: [{ text: "エピペン確認/補助＋体位管理（仰臥位・下肢挙上）", score: 40, ok: true, check: "エピペン確認/補助", note: "アドレナリン筋注。", delta: { spo2: 6, sbp: 22 } }, { text: "飲水", score: -25, ok: false, note: "誤嚥。", delta: {} }, { text: "立位保持", score: -30, ok: false, note: "血圧低下。", delta: { sbp: -16 } }] },
-        { prompt: "一時改善後の判断は？", context: "BP 104/64。", stepObs: ["chest"], options: [{ text: "二相性反応警戒し必ず搬送", score: 35, ok: true, check: "二相性反応警戒", note: "再燃リスク。", delta: {} }, { text: "不搬送", score: -35, ok: false, note: "危険。", delta: {} }, { text: "徒歩帰宅", score: -30, ok: false, note: "不可。", delta: {} }] },
-        { prompt: "事前連絡は？", context: "搬入5分前。", stepObs: ["scene", "chest"], options: [{ text: "酸素投与継続・原因物質・エピペン投与時刻を伝達", score: 25, ok: true, check: "酸素投与", note: "追加投与準備。", delta: {} }, { text: "虫刺されのみ", score: -15, ok: false, note: "不足。", delta: {} }, { text: "到着後伝達", score: -20, ok: false, note: "遅延。", delta: {} }] }
-      ]},
-      { id: "c16", category: "ショック・環境・中毒", title: "敗血症性ショック", level: "上級", dispatch: "82歳男性。発熱と尿混濁後、反応鈍く冷汗。", vitals: { hr: 124, sbp: 78, dbp: 46, spo2: 91, rr: 28, jcs: "10", bt: 39.2 }, relevantObs: ["scene", "glucose", "chest"], riskConfig: { baseSuddenProb: 0.18, timeRatePerMin: 0.18, obsRatePerCount: 0.06, maxProb: 0.88 }, requiredChecks: ["感染源評価", "酸素投与", "qSOFA意識", "迅速搬送"], suddenEvent: { text: "【急変発生】敗血症性ショック増悪・意識低下！", wave: "shock", delta: { sbp: -10, jcs: "100" } }, observations: { neuro: "JCS 10、意識変容あり。", bp_diff: "BP 78/46。", glucose: "血糖 102 mg/dL。", chest: "RR 28。", scene: "留置カテーテル・尿混濁あり。" }, steps: [
-        { prompt: "qSOFAの組合せは？", context: "RR 28、sBP 78、JCS 10。", stepObs: ["chest", "scene"], options: [{ text: "qSOFA意識（RR≧22・意識変容・sBP≦100）", score: 40, ok: true, check: "qSOFA意識", note: "早期認識。", delta: {} }, { text: "BT/HR/SpO2", score: -10, ok: false, note: "相違。", delta: {} }, { text: "解熱剤様子見", score: -25, ok: false, note: "遅延。", delta: {} }] },
-        { prompt: "初期対応は？", context: "Warm shock初期。", stepObs: ["scene", "glucose"], options: [{ text: "感染源評価＋酸素投与", score: 35, ok: true, check: "感染源評価", note: "早期治療。", delta: { spo2: 5 } }, { text: "経口補水", score: -20, ok: false, note: "誤嚥。", delta: {} }, { text: "氷冷却のみ", score: -15, ok: false, note: "優先度誤り。", delta: {} }] },
-        { prompt: "収容先は？", context: "連絡中。", stepObs: ["chest", "scene"], options: [{ text: "迅速搬送（ICU・抗菌薬対応）", score: 25, ok: true, check: "迅速搬送", note: "1時間毎の遅延回避。", delta: {} }, { text: "一般診療所", score: -25, ok: false, note: "不可。", delta: {} }, { text: "翌朝待機", score: -30, ok: false, note: "不可。", delta: {} }] }
-      ]},
-      { id: "c17", category: "ショック・環境・中毒", title: "重度熱中症（労作性）", level: "初級", dispatch: "18歳男性。部活動中に倒れ意識混濁。", vitals: { hr: 138, sbp: 90, dbp: 56, spo2: 94, rr: 30, jcs: "20", bt: 40.5 }, relevantObs: ["neuro", "scene", "glucose"], riskConfig: { baseSuddenProb: 0.20, timeRatePerMin: 0.20, obsRatePerCount: 0.06, maxProb: 0.90 }, requiredChecks: ["積極的冷却", "気道確保・酸素投与", "意識評価", "迅速搬送"], suddenEvent: { text: "【急変発生】熱中症悪化・けいれん出現！", wave: "vtvf", delta: { spo2: -8, jcs: "100" } }, observations: { neuro: "JCS 20、言動不穏。", bp_diff: "左右差なし。", glucose: "血糖 98 mg/dL。", chest: "頻呼吸。", scene: "炎天下のグラウンド、発汗減少。" }, steps: [
-        { prompt: "最優先処置は？", context: "皮膚熱感・JCS 20。", stepObs: ["scene", "neuro"], options: [{ text: "積極的冷却＋気道確保・酸素投与", score: 40, ok: true, check: "積極的冷却", note: "Cooling First。", delta: { bt: -0.9, spo2: 3 } }, { text: "飲水促す", score: -30, ok: false, note: "誤嚥。", delta: { spo2: -8 } }, { text: "日陰で1時間待機", score: -25, ok: false, note: "多臓器不全。", delta: { bt: 0.7 } }] },
-        { prompt: "重症度分類は？", context: "JCS 20。", stepObs: ["neuro", "glucose"], options: [{ text: "意識評価（III度熱中症として緊急入院）", score: 35, ok: true, check: "意識評価", note: "最重症。", delta: {} }, { text: "I度", score: -25, ok: false, note: "過小評価。", delta: {} }, { text: "II度", score: -15, ok: false, note: "過小評価。", delta: {} }] },
-        { prompt: "搬送中対応は？", context: "冷却継続。", stepObs: ["scene", "neuro"], options: [{ text: "迅速搬送（車内冷房・冷却継続）", score: 25, ok: true, check: "迅速搬送", note: "体温低下。", delta: { bt: -0.8 } }, { text: "毛布保温", score: -30, ok: false, note: "逆効果。", delta: {} }, { text: "無冷却搬送", score: -15, ok: false, note: "不十分。", delta: {} }] }
-      ]},
-      { id: "c18", category: "ショック・環境・中毒", title: "急性薬物中毒（意識障害・徐呼吸）", level: "中級", dispatch: "24歳女性。薬空殻のそばで倒れている。", vitals: { hr: 62, sbp: 94, dbp: 58, spo2: 84, rr: 6, jcs: "100", bt: 35.8 }, relevantObs: ["scene", "glucose", "neuro"], riskConfig: { baseSuddenProb: 0.22, timeRatePerMin: 0.18, obsRatePerCount: 0.07, maxProb: 0.90 }, requiredChecks: ["気道確保・補助換気", "空殻・薬袋回収", "血糖測定", "安全確保"], suddenEvent: { text: "【急変発生】無呼吸へ移行！", wave: "arrest", delta: { spo2: -12, jcs: "300" } }, observations: { neuro: "JCS 100、縮瞳傾向。", bp_diff: "左右差なし。", glucose: "血糖 92 mg/dL。", chest: "RR 6、低換気。", scene: "向精神薬空殻・遺書様メモあり。" }, steps: [
-        { prompt: "最優先管理は？", context: "RR 6、SpO2 84%。", stepObs: ["neuro", "scene"], options: [{ text: "気道確保・補助換気を実施", score: 40, ok: true, check: "気道確保・補助換気", note: "低換気介入。", delta: { spo2: 11, rr: 6 } }, { text: "催吐させる", score: -30, ok: false, note: "禁忌。", delta: { spo2: -12 } }, { text: "薬検索を優先", score: -20, ok: false, note: "ABC優先。", delta: {} }] },
-        { prompt: "必須確認は？", context: "SpO2改善。", stepObs: ["scene", "glucose"], options: [{ text: "空殻・薬袋回収と血糖測定", score: 35, ok: true, check: "空殻・薬袋回収", note: "拮抗薬判断。", delta: {} }, { text: "薬袋破棄", score: -20, ok: false, note: "情報喪失。", delta: {} }, { text: "血糖不要", score: -15, ok: false, note: "必須。", delta: {} }] },
-        { prompt: "搬送方針は？", context: "JCS 100。", stepObs: ["neuro", "scene"], options: [{ text: "安全確保のもと中毒・呼吸管理可能病院へ搬送", score: 25, ok: true, check: "安全確保", note: "再発防止も視野。", delta: {} }, { text: "自宅静養", score: -35, ok: false, note: "危険。", delta: {} }, { text: "精神科単科", score: -20, ok: false, note: "呼吸管理不可。", delta: {} }] }
-      ]},
-      { id: "c19", category: "小児・産科", title: "小児の熱性けいれん（複雑型）", level: "中級", dispatch: "2歳男児。発熱中、10分続くけいれん。", vitals: { hr: 158, sbp: 82, dbp: 48, spo2: 89, rr: 22, jcs: "100", bt: 39.4 }, relevantObs: ["glucose", "neuro", "scene"], riskConfig: { baseSuddenProb: 0.18, timeRatePerMin: 0.18, obsRatePerCount: 0.06, maxProb: 0.88 }, requiredChecks: ["気道確保・酸素投与", "発作持続時間確認", "外傷予防", "小児救急対応施設"], suddenEvent: { text: "【急変発生】けいれん再燃・酸素化低下！", wave: "vtvf", delta: { spo2: -9, jcs: "300" } }, observations: { neuro: "右半身優位のけいれん。", bp_diff: "小児基準域。", glucose: "血糖 96 mg/dL。", chest: "呼吸不規則。", scene: "保護者動揺、発作10分経過。" }, steps: [
-        { prompt: "優先対応は？", context: "保護者動揺。", stepObs: ["neuro", "scene"], options: [{ text: "気道確保・酸素投与と外傷予防", score: 35, ok: true, check: "気道確保・酸素投与", note: "重積準拠。", delta: { spo2: 6 } }, { text: "指挿入", score: -30, ok: false, note: "危険。", delta: {} }, { text: "冷水浴びせる", score: -20, ok: false, note: "誤嚥。", delta: {} }] },
-        { prompt: "複雑型の確認点は？", context: "右半身優位。", stepObs: ["neuro", "glucose"], options: [{ text: "発作持続時間確認（焦点性・再発有無）", score: 35, ok: true, check: "発作持続時間確認", note: "精査必要。", delta: {} }, { text: "単純型と断定", score: -20, ok: false, note: "過小評価。", delta: {} }, { text: "体温のみ", score: -15, ok: false, note: "不十分。", delta: {} }] },
-        { prompt: "病院選定は？", context: "傾眠。", stepObs: ["scene", "glucose"], options: [{ text: "小児救急対応施設へ迅速搬送", score: 30, ok: true, check: "小児救急対応施設", note: "専門対応。", delta: {} }, { text: "自宅観察", score: -30, ok: false, note: "不可。", delta: {} }, { text: "成人クリニック", score: -20, ok: false, note: "困難。", delta: {} }] }
-      ]},
-      { id: "c20", category: "小児・産科", title: "妊婦の常位胎盤早期剥離疑い", level: "上級", dispatch: "33歳女性（妊娠34週）。激しい下腹部痛と出血。", vitals: { hr: 124, sbp: 86, dbp: 54, spo2: 95, rr: 24, jcs: "1", bt: 36.6 }, relevantObs: ["scene", "bp_diff"], riskConfig: { baseSuddenProb: 0.24, timeRatePerMin: 0.22, obsRatePerCount: 0.08, maxProb: 0.95 }, requiredChecks: ["左側臥位（子宮左方移動）", "酸素投与", "周産期センター選定", "母児同時評価"], suddenEvent: { text: "【急変発生】出血性ショック進行・胎児機能不全疑い！", wave: "shock", delta: { sbp: -12, jcs: "20" } }, observations: { neuro: "JCS 1、強い疼痛。", bp_diff: "BP 86/54、頻脈。", glucose: "血糖 114 mg/dL。", chest: "呼吸音清。", scene: "腹部板状硬、性器出血、胎動低下。" }, steps: [
-        { prompt: "搬送体位は？", context: "板状硬・出血持続。", stepObs: ["scene", "bp_diff"], options: [{ text: "左側臥位（子宮左方移動）＋酸素投与", score: 40, ok: true, check: "左側臥位（子宮左方移動）", note: "血流維持。", delta: { sbp: 8, spo2: 3 } }, { text: "完全仰臥位", score: -20, ok: false, note: "血圧低下。", delta: { sbp: -12 } }, { text: "腹部強圧迫", score: -25, ok: false, note: "剥離悪化。", delta: {} }] },
-        { prompt: "必須聴取は？", context: "胎動低下。", stepObs: ["scene"], options: [{ text: "母児同時評価（週数・胎動・出血量・産科情報）", score: 35, ok: true, check: "母児同時評価", note: "帝王切開判断。", delta: {} }, { text: "予定日のみ", score: -15, ok: false, note: "不十分。", delta: {} }, { text: "鎮痛薬内服", score: -25, ok: false, note: "禁忌。", delta: {} }] },
-        { prompt: "収容先は？", context: "ショック徴候。", stepObs: ["bp_diff", "scene"], options: [{ text: "周産期センター選定・最速搬送", score: 25, ok: true, check: "周産期センター選定", note: "母児救命。", delta: {} }, { text: "一般内科", score: -30, ok: false, note: "不可。", delta: {} }, { text: "自宅待機", score: -35, ok: false, note: "不可。", delta: {} }] }
-      ]}
+    const CASES = [
+      {
+        id: "c01", category: "内因性", title: "急性冠症候群（ACS）",
+        dispatch: "62歳男性。自宅居間で突然の胸痛と冷汗。",
+        vitals: { hr: 112, sbp: 88, dbp: 54, spo2: 91, rr: 24, jcs: "1", bt: 36.4 },
+        steps: [
+          { prompt: "最初の対応として最も適切なのは？", hint: "SpO2 91%・低血圧。まず酸素需給バランスを整える。", options: [
+            { text: "高流量酸素投与と安静臥床を実施する", ok: true, score: 35, reason: "低酸素と心筋酸素需要の増加を抑える。" },
+            { text: "歩いて救急車まで誘導する", ok: false, score: 0, reason: "労作により虚血・不整脈が悪化する。" },
+            { text: "鎮痛薬を内服させて様子を見る", ok: false, score: 5, reason: "初期評価と酸素化が優先。" }
+          ]},
+          { prompt: "次に優先する確認事項は？", hint: "虚血の局在と、解離との鑑別を同時に考える。", options: [
+            { text: "12誘導心電図と左右血圧差の確認", ok: true, score: 35, reason: "ST上昇型心筋梗塞と大動脈解離の鑑別。" },
+            { text: "血糖測定のみで搬送先を決める", ok: false, score: 10, reason: "心電図所見が再灌流判断に不可欠。" },
+            { text: "背部叩打で痛みを誘発する", ok: false, score: 0, reason: "危険な手技。" }
+          ]},
+          { prompt: "収容病院の選定方針は？", hint: "カテーテル治療（再灌流）までの時間短縮が鍵。", options: [
+            { text: "PCI対応病院へ事前情報を共有して搬送", ok: true, score: 30, reason: "Door-to-Balloon時間の短縮が重要。" },
+            { text: "循環器非対応の診療所へ搬送", ok: false, score: 0, reason: "再搬送による遅延を招く。" },
+            { text: "現場で30分経過観察", ok: false, score: 0, reason: "急変リスクが高い。" }
+          ]}
+        ]
+      },
+      {
+        id: "c02", category: "内因性", title: "うっ血性心不全・肺水腫",
+        dispatch: "78歳女性。夜間からの呼吸苦と泡沫状痰。",
+        vitals: { hr: 124, sbp: 186, dbp: 108, spo2: 84, rr: 32, jcs: "2", bt: 36.6 },
+        steps: [
+          { prompt: "接触時の体位と酸素管理は？", hint: "重力で肺への還流を減らし、SpO2 84%を補正する。", options: [
+            { text: "起座位を保持し高濃度酸素を投与する", ok: true, score: 35, reason: "静脈還流を減らし呼吸仕事量を下げる。" },
+            { text: "仰臥位で下肢挙上する", ok: false, score: 0, reason: "肺うっ血が悪化する。" },
+            { text: "室内気のままで経過観察", ok: false, score: 5, reason: "高度低酸素が遷延する。" }
+          ]},
+          { prompt: "評価で重視する所見は？", hint: "RR 32。うっ血の広がりと換気疲労を確認。", options: [
+            { text: "両肺野の湿性ラ音と呼吸様式の推移", ok: true, score: 35, reason: "換気疲労・Silent chestの兆候を捉える。" },
+            { text: "ペーパーバッグ法の実施", ok: false, score: 0, reason: "低酸素・CO2貯留を助長する。" },
+            { text: "下肢の他動屈伸", ok: false, score: 0, reason: "心負荷が増大する。" }
+          ]},
+          { prompt: "搬送先選定は？", hint: "BP 186/108＋呼吸不全。呼吸補助の適応も考慮。", options: [
+            { text: "循環器対応・陽圧換気可能な病院へ搬送", ok: true, score: 30, reason: "NPPVや挿管管理が必要になる場合がある。" },
+            { text: "在宅診療所へ連絡", ok: false, score: 0, reason: "急性期入院管理が必要。" },
+            { text: "立位のまま搬出", ok: false, score: 0, reason: "転倒・急変の危険。" }
+          ]}
+        ]
+      },
+      {
+        id: "c03", category: "外傷・熱傷", title: "高エネルギー外傷（Load & Go）",
+        dispatch: "41歳男性。側面衝突で車内閉じ込め後に救出。",
+        vitals: { hr: 128, sbp: 84, dbp: 52, spo2: 90, rr: 28, jcs: "10", bt: 35.8 },
+        steps: [
+          { prompt: "第一選択の対応は？", hint: "側面衝突＋BP 84。脊椎保護と酸素化を短時間で。", options: [
+            { text: "頸椎保護と高濃度酸素投与を行い迅速搬出", ok: true, score: 35, reason: "二次損傷防止と酸素化を両立する。" },
+            { text: "現場で詳細な問診を完了させてから搬出", ok: false, score: 5, reason: "出血性ショックでは時間損失が致命的。" },
+            { text: "歩行させて車両へ誘導", ok: false, score: 0, reason: "脊髄損傷・出血悪化の危険。" }
+          ]},
+          { prompt: "搬送判断として適切なのは？", hint: "体腔内出血が疑われる不安定バイタル。", options: [
+            { text: "Load & Go を選択し早期止血へ繋げる", ok: true, score: 35, reason: "現場滞在を最小化する。" },
+            { text: "通常搬送として様子を見る", ok: false, score: 5, reason: "バイタル不安定例に不適。" },
+            { text: "車内で30分待機", ok: false, score: 0, reason: "死の三徴が進行する。" }
+          ]},
+          { prompt: "搬送中の管理は？", hint: "BT 35.8℃。出血・低体温・凝固障害の連鎖を断つ。", options: [
+            { text: "三次救命センターへMIST連絡し保温を継続", ok: true, score: 30, reason: "低体温・凝固障害の進行を防ぐ。" },
+            { text: "車内冷房を強める", ok: false, score: 0, reason: "低体温を助長する。" },
+            { text: "無連絡で到着する", ok: false, score: 5, reason: "受入・輸血準備が遅れる。" }
+          ]}
+        ]
+      },
+      {
+        id: "c04", category: "ショック・環境・中毒", title: "アナフィラキシーショック",
+        dispatch: "26歳女性。蜂刺され後に蕁麻疹、嗄声、血圧低下。",
+        vitals: { hr: 130, sbp: 74, dbp: 44, spo2: 88, rr: 30, jcs: "10", bt: 36.5 },
+        steps: [
+          { prompt: "最優先で確認・対応すべきは？", hint: "気道浮腫（嗄声）と循環虚脱（BP 74）。", options: [
+            { text: "自己注射薬（エピペン）の確認と仰臥位・酸素投与", ok: true, score: 40, reason: "気道浮腫と循環虚脱への早期介入が鍵。" },
+            { text: "水分摂取を促す", ok: false, score: 0, reason: "誤嚥・気道閉塞の危険。" },
+            { text: "座位・立位を保持させる", ok: false, score: 0, reason: "静脈還流がさらに低下する。" }
+          ]},
+          { prompt: "症状が一時改善した場合の判断は？", hint: "症状が落ち着いても再燃する可能性を忘れない。", options: [
+            { text: "二相性反応を警戒し必ず医療機関へ搬送", ok: true, score: 35, reason: "数時間後に再燃することがある。" },
+            { text: "現場で経過を見て不搬送とする", ok: false, score: 0, reason: "再増悪時の対応が遅れる。" },
+            { text: "徒歩で帰宅させる", ok: false, score: 0, reason: "危険。" }
+          ]},
+          { prompt: "収容先への伝達事項は？", hint: "誘因・重症度・介入時刻を簡潔に共有。", options: [
+            { text: "原因物質、呼吸器・循環器症状、投与時刻を伝達", ok: true, score: 25, reason: "追加治療の準備に直結する。" },
+            { text: "虫刺されのみ伝える", ok: false, score: 5, reason: "重症度が伝わらない。" },
+            { text: "到着後に口頭報告", ok: false, score: 5, reason: "準備が間に合わない。" }
+          ]}
+        ]
+      },
+      {
+        id: "c05", category: "小児・産科", title: "妊婦の常位胎盤早期剥離疑い",
+        dispatch: "33歳女性（妊娠34週）。激しい下腹部痛と性器出血。",
+        vitals: { hr: 124, sbp: 86, dbp: 54, spo2: 95, rr: 24, jcs: "1", bt: 36.6 },
+        steps: [
+          { prompt: "搬送体位として適切なのは？", hint: "妊娠後期。下大静脈への圧迫を逃がす向きを考える。", options: [
+            { text: "左側臥位（子宮左方移動）と酸素投与", ok: true, score: 40, reason: "下大静脈圧迫を軽減し母児灌流を守る。" },
+            { text: "完全仰臥位で固定", ok: false, score: 5, reason: "仰臥位低血圧症候群を助長する。" },
+            { text: "腹部を強く圧迫して止血", ok: false, score: 0, reason: "剥離や疼痛が悪化する。" }
+          ]},
+          { prompt: "聴取・評価で重要なのは？", hint: "母体だけでなく胎児側の緊急度も把握する。", options: [
+            { text: "妊娠週数、胎動、出血量、産科受診歴を同時確認", ok: true, score: 35, reason: "緊急帝王切開の判断材料になる。" },
+            { text: "分娩予定日のみ確認", ok: false, score: 10, reason: "情報が不足する。" },
+            { text: "鎮痛薬を内服させる", ok: false, score: 0, reason: "病態把握と安全性を損なう。" }
+          ]},
+          { prompt: "収容先の選定は？", hint: "母体出血＋胎児機能不全リスクに対応できる施設。", options: [
+            { text: "周産期センターへ早期連絡・搬送", ok: true, score: 25, reason: "母児同時救命体制が必要。" },
+            { text: "一般内科へ搬送", ok: false, score: 0, reason: "産科・新生児対応が困難。" },
+            { text: "自宅で安静待機", ok: false, score: 0, reason: "極めて危険。" }
+          ]}
+        ]
+      }
     ];
 
     const $ = (id) => document.getElementById(id);
+    let state = { mode: "normal", cat: "all", q: "", activeCase: null, stepIdx: 0, answers: [], score: 0, includeAnswers: true };
 
-    function showToast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2200); }
-    function shuffleArray(arr) { const copy = [...arr]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; }
-    function normalizeCheck(label) { return String(label || "").trim().replace(/\s+/g, "").replace(/[／/・]/g, "").toLowerCase(); }
-    function isCheckDone(requiredLabel, checksDoneSet) { const target = normalizeCheck(requiredLabel); for (const done of checksDoneSet) { const d = normalizeCheck(done); if (d === target || d.includes(target) || target.includes(d)) return true; } return false; }
-
-    function getGlobalObsMax() { const v = Number(localStorage.getItem(STORAGE_OBS_GLOBAL_MAX) || "2"); return [1, 2, 3].includes(v) ? v : 2; }
-    function setGlobalObsMax(v) { localStorage.setItem(STORAGE_OBS_GLOBAL_MAX, String([1, 2, 3].includes(Number(v)) ? Number(v) : 2)); }
-    function loadCaseObsMaxMap() { try { return JSON.parse(localStorage.getItem(STORAGE_OBS_CASE_MAX) || "{}"); } catch { return {}; } }
-    function saveCaseObsMaxMap(obj) { localStorage.setItem(STORAGE_OBS_CASE_MAX, JSON.stringify(obj)); }
-    function getObsMaxInfo(caseObj) { const map = loadCaseObsMaxMap(); const raw = caseObj ? map[caseObj.id] : undefined; if ([1, 2, 3].includes(Number(raw))) return { max: Number(raw), source: "症例別設定" }; return { max: getGlobalObsMax(), source: "全体設定" }; }
-    function loadOverrides() { try { return JSON.parse(localStorage.getItem(STORAGE_RISK_OVERRIDES) || "{}"); } catch { return {}; } }
-    function saveOverrides(obj) { localStorage.setItem(STORAGE_RISK_OVERRIDES, JSON.stringify(obj)); }
-    function getCustomCases() { try { const a = JSON.parse(localStorage.getItem(STORAGE_CUSTOM) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
-    function getAllCases() { return [...BASE_CASES, ...getCustomCases()]; }
-    function getRiskConfig(c) { const overrides = loadOverrides(); return { ...DEFAULT_RISK_CONFIG, ...(c.riskConfig || {}), ...(overrides[c.id] || {}) }; }
-    function loadPostureImgs() { try { return JSON.parse(localStorage.getItem(STORAGE_POSTURE_IMGS) || "{}"); } catch { return {}; } }
-    function savePostureImgs(obj) { localStorage.setItem(STORAGE_POSTURE_IMGS, JSON.stringify(obj)); }
-    function loadCasePostureImgsMap() { try { return JSON.parse(localStorage.getItem(STORAGE_CASE_POSTURE_IMGS) || "{}"); } catch { return {}; } }
-    function saveCasePostureImgsMap(obj) { localStorage.setItem(STORAGE_CASE_POSTURE_IMGS, JSON.stringify(obj)); }
-
-    function resolvePostureAsset(caseId, posture) {
-      const caseMap = loadCasePostureImgsMap();
-      const caseUrl = (caseMap[caseId] && caseMap[caseId][posture] || "").trim();
-      if (caseUrl) return { url: caseUrl, source: "case" };
-      const globalUrl = (loadPostureImgs()[posture] || "").trim();
-      if (globalUrl) return { url: globalUrl, source: "global" };
-      return { url: "", source: "none" };
+    function showView(name) {
+      ["viewHome", "viewStudy", "viewResult", "viewHistory"].forEach(v => $(v).classList.add("hidden"));
+      $(name).classList.remove("hidden");
     }
 
-    let state = {
-      mode: "normal", cat: "all", search: "",
-      activeCase: null, stepIdx: 0, currentOptions: [],
-      selectedObs: new Set(), obsConfirmed: false,
-      unneededObsTotal: 0, missedObsTotal: 0, obsPenalty: 0, timePenalty: 0,
-      baseScore: 0, checksDone: new Set(), vitals: null, logs: [],
-      elapsedSec: 0, timeLimit: 180, timerId: null,
-      pendingOption: null, reassessTimer: null,
-      refOpenedCount: 0, suddenTriggered: false, suddenWaveMode: null,
-      posture: "supine", hasO2: false, hasCollar: false, hasEcgPads: false,
-      lastResult: null, prevView: "viewHome"
-    };
+    function setHintOpen(open) {
+      $("hintBody").classList.toggle("hidden", !open);
+      $("btnHintToggle").setAttribute("aria-expanded", String(open));
+      $("hintStateText").textContent = open ? "閉じる" : "開く";
+    }
 
-    function syncPostureAsset() {
-      const caseId = state.activeCase ? state.activeCase.id : "";
-      const resolved = resolvePostureAsset(caseId, state.posture);
-      const imgEl = $("postureImg");
-      const svgEl = $("fallbackSvg");
-      const tagEl = $("assetTag");
+    function getFilteredCases() {
+      const q = state.q.trim().toLowerCase();
+      return CASES.filter(c =>
+        (state.cat === "all" || c.category === state.cat) &&
+        (!q || (c.title + c.dispatch + c.category).toLowerCase().includes(q))
+      );
+    }
 
-      if (!resolved.url) {
-        imgEl.classList.add("hidden");
-        svgEl.classList.remove("hidden");
-        tagEl.textContent = "SVGフォールバック（画像未設定）";
-        tagEl.className = "asset-tag fallback";
-        $("layerImgStatus").textContent = "SVG自動";
-        return;
-      }
+    function renderHome() {
+      const list = getFilteredCases();
+      $("caseGrid").innerHTML = list.map(c => `
+        <button class="case-card" onclick="startCase('${c.id}')">
+          <span class="badge">${c.category}</span>
+          <div class="case-title">${c.title}</div>
+          <div class="muted">${c.dispatch}</div>
+        </button>
+      `).join("") || `<div class="muted">該当する症例はありません。</div>`;
+    }
 
-      imgEl.onload = () => {
-        imgEl.classList.remove("hidden");
-        svgEl.classList.add("hidden");
-        if (resolved.source === "case") {
-          tagEl.textContent = `症例別上書き(${caseId}): ${state.posture}`;
-          tagEl.className = "asset-tag override";
-          $("layerImgStatus").textContent = "症例別画像";
-        } else {
-          tagEl.textContent = `全体共通: ${state.posture}`;
-          tagEl.className = "asset-tag";
-          $("layerImgStatus").textContent = "共通画像";
-        }
-      };
-      imgEl.onerror = () => {
-        if (resolved.source === "case") {
-          const fallbackGlobal = (loadPostureImgs()[state.posture] || "").trim();
-          if (fallbackGlobal && fallbackGlobal !== resolved.url) {
-            imgEl.onerror = () => {
-              imgEl.classList.add("hidden");
-              svgEl.classList.remove("hidden");
-              tagEl.textContent = "SVGフォールバック（読込エラー）";
-              tagEl.className = "asset-tag fallback";
-              $("layerImgStatus").textContent = "SVG退避";
-            };
-            imgEl.src = fallbackGlobal;
-            return;
+    function buildStudyText(includeAnswers) {
+      const list = getFilteredCases();
+      const keys = ["A", "B", "C"];
+      const lines = [
+        `救急想定学習 問題集（対象：${list.length}症例 / カテゴリ：${state.cat === "all" ? "すべて" : state.cat}）`,
+        "========================================"
+      ];
+      list.forEach((c, ci) => {
+        const v = c.vitals;
+        lines.push("");
+        lines.push(`[症例${ci + 1}] ${c.title}（${c.category}）`);
+        lines.push(`状況：${c.dispatch}`);
+        lines.push(`バイタル：HR ${v.hr} / BP ${v.sbp}/${v.dbp} / SpO2 ${v.spo2}% / RR ${v.rr} / JCS ${v.jcs} / BT ${v.bt}`);
+        c.steps.forEach((st, si) => {
+          lines.push(`  Q${si + 1}. ${st.prompt}`);
+          lines.push(`  ヒント：${st.hint || "なし"}`);
+          st.options.forEach((o, oi) => {
+            const mark = includeAnswers && o.ok ? " [正]" : "";
+            lines.push(`    ${keys[oi]}. ${o.text}${mark}`);
+          });
+          if (includeAnswers) {
+            const correct = st.options.find(o => o.ok);
+            lines.push(`  解説：${correct ? correct.reason : ""}`);
           }
-        }
-        imgEl.classList.add("hidden");
-        svgEl.classList.remove("hidden");
-        tagEl.textContent = "SVGフォールバック（読込エラー）";
-        tagEl.className = "asset-tag fallback";
-        $("layerImgStatus").textContent = "SVG退避";
-      };
-      imgEl.src = resolved.url;
+        });
+      });
+      return lines.join("\n");
     }
 
-    function updateHybridMonitor() {
-      const v = state.vitals;
-      if (!v) return;
-      const rr = Math.max(0, Number(v.rr || 0));
-      if (rr <= 0) {
-        $("svgChestBreath").classList.add("stopped");
-        $("layerRrInfo").textContent = "無呼吸 / 0 /min";
-      } else {
-        $("svgChestBreath").classList.remove("stopped");
-        document.documentElement.style.setProperty("--rr-dur", `${Math.max(1.1, Math.min(8.5, 60 / rr)).toFixed(2)}s`);
-        $("layerRrInfo").textContent = `${rr} /min（周期 ${(60 / rr).toFixed(1)}s）`;
-      }
-
-      const jcsStr = String(v.jcs || "1");
-      const isComa = ["100", "200", "300"].includes(jcsStr);
-      const isDrowsy = ["10", "20", "30"].includes(jcsStr);
-      $("layerJcsInfo").textContent = isComa ? `JCS ${jcsStr}（反応低下）` : isDrowsy ? `JCS ${jcsStr}（傾眠）` : `JCS ${jcsStr}（覚醒）`;
-
-      const txs = [];
-      if (state.hasO2) txs.push("酸素投与");
-      if (state.hasCollar) txs.push("頸椎保護");
-      if (state.hasEcgPads) txs.push("ECG監視");
-      $("layerTxInfo").textContent = txs.length ? txs.join("・") : "未実施";
-
-      const pMeta = POSTURE_META[state.posture] || POSTURE_META.supine;
-      $("postureNoteText").textContent = `${pMeta.label} — ${pMeta.note}`;
-      document.querySelectorAll("#postureSwitch .posture-btn").forEach(btn => btn.classList.toggle("active", btn.dataset.posture === state.posture));
-
-      $("svgBody").className = "svg-body " + (state.posture !== "supine" ? state.posture : "");
-      $("svgO2").classList.toggle("hidden", !state.hasO2);
-      $("svgCollar").classList.toggle("hidden", !state.hasCollar);
-      $("svgEcg").classList.toggle("hidden", !state.hasEcgPads);
-      syncPostureAsset();
-
-      const hasAlarm = Boolean(state.suddenWaveMode);
-      $("hybridMonitor").classList.toggle("alarm", hasAlarm);
-      $("monitorStateBadge").textContent = hasAlarm ? "⚠ 急変アラート" : `ハイブリッド体位モニター（${state.activeCase ? state.activeCase.category : ""}）`;
-
-      const chipsEl = $("layerFindingChips");
-      if (!state.obsConfirmed) {
-        chipsEl.innerHTML = `<span class="chip">観察確定前（所見非表示）</span>`;
-      } else {
-        const expected = (state.activeCase.steps[state.stepIdx] && state.activeCase.steps[state.stepIdx].stepObs) || state.activeCase.relevantObs || [];
-        const labelOf = (k) => (OBS_DEFS.find(d => d.key === k) || { label: k }).label;
-        const chips = Array.from(state.selectedObs).map(k => `<span class="chip ${expected.includes(k) ? "ok" : "warn"}">${labelOf(k)}</span>`);
-        const caseId = state.activeCase.id;
-        if (state.selectedObs.has("neuro") && caseId === "c12") chips.push(`<span class="chip crit">瞳孔不同</span>`);
-        if ((state.selectedObs.has("chest") || state.selectedObs.has("scene")) && caseId === "c13") chips.push(`<span class="chip crit">気道熱傷・熱傷範囲</span>`);
-        if ((state.selectedObs.has("scene") || state.selectedObs.has("bp_diff")) && caseId === "c14") chips.push(`<span class="chip crit">大腿開放出血</span>`);
-        if ((state.selectedObs.has("scene") || state.selectedObs.has("bp_diff")) && caseId === "c20") chips.push(`<span class="chip crit">産科出血・板状硬</span>`);
-        chipsEl.innerHTML = chips.join("") || `<span class="chip">選択なし</span>`;
-      }
-    }
-
-    function applyActionToScene(optText) {
-      const t = String(optText || "");
-      if (t.includes("起座位") || t.includes("座位保持")) state.posture = "sitting";
-      else if (t.includes("左側臥位") || t.includes("側臥位")) state.posture = "lateral";
-      else if (t.includes("下肢挙上")) state.posture = "shock";
-      if (t.includes("酸素") || t.includes("補助換気")) state.hasO2 = true;
-      if (t.includes("頸椎保護")) state.hasCollar = true;
-      if (t.includes("心電図")) state.hasEcgPads = true;
-      updateHybridMonitor();
-    }
-
-    /* ECG Canvas */
-    const ecgCanvas = $("ecgCanvas"); const ecgCtx = ecgCanvas.getContext("2d");
-    let ecgRaf = null, ecgX = 0, ecgPrevY = 23, ecgPhase = 0;
-    function sampleEcg(phase, hr, mode) {
-      if (mode === "vtvf") return Math.sin(phase * 15) * 11 + Math.cos(phase * 23) * 6;
-      if (mode === "arrest") return Math.sin(phase * 2.2) * 1.4;
-      const p = phase % 1; let y = 0;
-      if (p > 0.08 && p < 0.16) y -= Math.sin(((p - 0.08) / 0.08) * Math.PI) * 3.5;
-      if (p > 0.20 && p < 0.23) y += 4.5;
-      if (p >= 0.23 && p < 0.27) y -= Math.sin(((p - 0.23) / 0.04) * Math.PI) * 18;
-      if (p >= 0.27 && p < 0.31) y += 6.5;
-      if (p > 0.45 && p < 0.62) y -= Math.sin(((p - 0.45) / 0.17) * Math.PI) * 5.2;
-      if (mode === "shock") y *= 0.72;
-      if (mode === "hypoxia" && hr > 110) y += Math.sin(phase * 6) * 2.5;
-      return y;
-    }
-    function startEcgLoop() {
-      stopEcgLoop(); ecgX = 0; ecgPrevY = ecgCanvas.height / 2; ecgPhase = 0;
-      ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height);
-      const step = () => {
-        if (!state.vitals) return;
-        const hr = Math.max(20, Math.min(180, Number(state.vitals.hr || 70)));
-        let mode = state.suddenWaveMode || (hr <= 45 ? "arrest" : state.vitals.sbp < 85 ? "shock" : state.vitals.spo2 < 90 ? "hypoxia" : "normal");
-        const isAlarm = mode === "vtvf" || mode === "arrest" || Boolean(state.suddenWaveMode);
-        $("ecgBox").classList.toggle("alarm", isAlarm);
-        $("ecgLabel").textContent = mode === "vtvf" ? "ECG VT/VF ALERT" : mode === "arrest" ? "ECG BRADY/PAUSE" : mode === "shock" ? "ECG SHOCK" : mode === "hypoxia" ? "ECG HYPOXIA" : `ECG ${hr} bpm`;
-        const speedPx = mode === "arrest" ? 1.1 : Math.max(1.2, (hr / 60) * 1.45);
-        ecgPhase = (ecgPhase + (speedPx / 75) / (60 / hr)) % 100;
-        ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(ecgX, 0, speedPx + 7, ecgCanvas.height);
-        const midY = ecgCanvas.height / 2, y = midY + sampleEcg(ecgPhase, hr, mode);
-        ecgCtx.strokeStyle = isAlarm ? "#ef4444" : "#10b981"; ecgCtx.lineWidth = 1.8;
-        ecgCtx.beginPath(); ecgCtx.moveTo(ecgX, ecgPrevY); ecgCtx.lineTo(ecgX + speedPx, y); ecgCtx.stroke();
-        ecgPrevY = y; ecgX += speedPx; if (ecgX >= ecgCanvas.width) { ecgX = 0; ecgPrevY = midY; }
-        ecgRaf = requestAnimationFrame(step);
-      };
-      ecgRaf = requestAnimationFrame(step);
-    }
-    function stopEcgLoop() { if (ecgRaf) { cancelAnimationFrame(ecgRaf); ecgRaf = null; } $("ecgBox").classList.remove("alarm"); $("ecgLabel").textContent = "ECG STANDBY"; ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height); }
-    function triggerSurgeEffect() { const hud = $("hud"); hud.classList.remove("surge"); void hud.offsetWidth; hud.classList.add("surge"); setTimeout(() => hud.classList.remove("surge"), 1400); }
-    function showView(name) { ["viewHome", "viewMission", "viewResult", "viewHistory", "viewInstructor"].forEach(v => $(v).classList.add("hidden")); $(name).classList.remove("hidden"); $("btnAbort").classList.toggle("hidden", name !== "viewMission"); if (name !== "viewMission") stopEcgLoop(); }
-    function fmtTime(sec) { return `${String(Math.floor(Math.max(0, sec) / 60)).padStart(2, "0")}:${String(Math.floor(Math.max(0, sec) % 60)).padStart(2, "0")}`; }
-    function calcTimePenalty(sec) { return sec <= 15 ? 0 : Math.min(30, Math.floor((sec - 15) / 10)); }
-    function calcSuddenProb() { const c = state.activeCase; if (!c) return 0; const cfg = getRiskConfig(c); const obsLoad = state.unneededObsTotal + state.missedObsTotal; return Math.min(cfg.maxProb, Math.max(0, cfg.baseSuddenProb + (state.elapsedSec / 60) * cfg.timeRatePerMin + obsLoad * cfg.obsRatePerCount)); }
-    function updateHudRisk() { const p = Math.round(calcSuddenProb() * 100); $("riskBadge").textContent = `急変リスク: ${p}%`; $("riskBadge").className = "badge " + (p >= 60 ? "red" : p >= 35 ? "amber" : "green"); state.timePenalty = calcTimePenalty(state.elapsedSec); $("obsStats").textContent = `不要観察: ${state.unneededObsTotal} / 未選択: ${state.missedObsTotal} / 観察減点: -${state.obsPenalty}点`; }
-
-    function updateVitalsUI(v) {
-      if (!v) { ["hr","bp","spo2","rr","jcs","bt"].forEach(k => { $(`v-${k}`).className = "vital"; $(`v-${k}`).querySelector(".vital-val").textContent = k === "bp" ? "--/--" : "--"; }); $("hud").classList.remove("critical"); $("hudAlertBadge").classList.add("hidden"); $("beacon").className = "beacon"; return; }
-      let crit = false, warn = false;
-      const setV = (id, text, cls) => { const el = $(`v-${id}`); el.className = "vital " + (cls || ""); el.querySelector(".vital-val").textContent = text; if (cls === "crit") crit = true; if (cls === "warn") warn = true; };
-      setV("hr", v.hr, (v.hr >= 130 || v.hr <= 45) ? "crit" : (v.hr >= 110 || v.hr <= 55) ? "warn" : "");
-      setV("bp", `${v.sbp}/${v.dbp}`, (v.sbp < 85 || v.sbp >= 200) ? "crit" : (v.sbp < 100 || v.sbp >= 170) ? "warn" : "");
-      setV("spo2", `${v.spo2}%`, v.spo2 < 90 ? "crit" : v.spo2 < 94 ? "warn" : "");
-      setV("rr", v.rr, (v.rr >= 30 || v.rr <= 8) ? "crit" : (v.rr >= 24 || v.rr <= 10) ? "warn" : "");
-      setV("jcs", v.jcs, ["100","200","300"].includes(String(v.jcs)) ? "crit" : ["10","20","30"].includes(String(v.jcs)) ? "warn" : "");
-      setV("bt", v.bt, (v.bt >= 39.5 || v.bt <= 35.2) ? "crit" : (v.bt >= 38.0 || v.bt <= 35.9) ? "warn" : "");
-      $("hud").classList.toggle("critical", crit || Boolean(state.suddenWaveMode));
-      $("hudAlertBadge").classList.toggle("hidden", !(crit || Boolean(state.suddenWaveMode)));
-      $("beacon").className = "beacon " + ((crit || state.suddenWaveMode) ? "alarm" : warn ? "warn" : "");
-      updateHybridMonitor();
-    }
-
-    function renderCaseGrid() {
-      const all = getAllCases(); const globalMax = getGlobalObsMax(); $("caseCount").textContent = all.length; $("homeGlobalObsMax").textContent = globalMax;
-      const caseImgMap = loadCasePostureImgsMap();
-      const q = state.search.trim().toLowerCase();
-      const filtered = all.filter(c => (state.cat === "all" || c.category === state.cat) && (!q || (c.title + c.dispatch + c.category).toLowerCase().includes(q)));
-      $("caseGrid").innerHTML = filtered.map(c => {
-        const cfg = getRiskConfig(c);
-        const obsInfo = getObsMaxInfo(c);
-        const hasCaseImg = Object.values(caseImgMap[c.id] || {}).some(v => String(v || "").trim());
-        return `<div class="case-item" onclick="startCase('${c.id}')"><div class="row"><span class="badge">${c.category}</span><span class="badge amber">${c.level || "標準"}</span>${hasCaseImg ? `<span class="badge green">個別画像</span>` : ""}</div><div class="case-title">${c.title}</div><div class="muted" style="font-size:0.8rem;">${c.dispatch}</div><div class="muted" style="font-size:0.72rem;">観察上限: ${obsInfo.max}件（${obsInfo.source === "症例別設定" ? "個別" : "全体"}） / 急変: 基礎${Math.round(cfg.baseSuddenProb*100)}%</div></div>`;
-      }).join("") || `<div class="muted">該当する症例がありません。</div>`;
-    }
-
-    function startTimer() {
-      clearInterval(state.timerId); state.elapsedSec = 0;
-      const tick = () => { if (state.mode === "timeattack") { const remain = state.timeLimit - state.elapsedSec; $("timerBox").textContent = fmtTime(remain); $("timerBox").className = "timer-box " + (remain <= 30 ? "danger" : remain <= 60 ? "warn" : ""); if (remain <= 0) { clearInterval(state.timerId); finishCase(); return; } } else { $("timerBox").textContent = fmtTime(state.elapsedSec); $("timerBox").className = "timer-box"; } updateHudRisk(); state.elapsedSec++; };
-      tick(); state.timerId = setInterval(tick, 1000);
+    function openExportModal() {
+      const list = getFilteredCases();
+      $("exportMeta").textContent = `対象 ${list.length} 症例（カテゴリ：${state.cat === "all" ? "すべて" : state.cat}）`;
+      $("copyStatus").textContent = "";
+      $("exportTextarea").value = buildStudyText(state.includeAnswers);
+      $("exportModal").classList.remove("hidden");
     }
 
     function startCase(id) {
-      const c = getAllCases().find(x => x.id === id); if (!c) return;
-      state.activeCase = c; state.stepIdx = 0; state.baseScore = 0; state.obsPenalty = 0; state.timePenalty = 0;
-      state.unneededObsTotal = 0; state.missedObsTotal = 0; state.checksDone = new Set();
-      state.vitals = { ...c.vitals }; state.logs = []; state.refOpenedCount = 0;
-      state.suddenTriggered = false; state.suddenWaveMode = null; state.pendingOption = null;
-      state.posture = "supine"; state.hasO2 = false; state.hasCollar = false; state.hasEcgPads = false;
-      $("sbarMemo").value = ""; $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常";
-      showView("viewMission"); startEcgLoop(); startTimer(); renderStep();
+      const c = CASES.find(x => x.id === id);
+      if (!c) return;
+      state.activeCase = c;
+      state.stepIdx = 0;
+      state.answers = [];
+      state.score = 0;
+      $("sbarInput").value = "";
+      showView("viewStudy");
+      renderStep();
     }
-
-    function setStageUI(stage) { $("stage1Pill").className = "stage-pill " + (stage === 1 ? "active" : "done"); $("stage2Pill").className = "stage-pill " + (stage === 2 ? "active" : stage === 3 ? "done" : ""); $("stage3Pill").className = "stage-pill " + (stage === 3 ? "active" : ""); }
-
-    function renderObsPhase() {
-      const c = state.activeCase; const st = c.steps[state.stepIdx]; const expected = st.stepObs || c.relevantObs || ["neuro", "chest"]; const obsInfo = getObsMaxInfo(c);
-      $("obsMaxLabel").textContent = obsInfo.max; $("obsMaxSource").textContent = obsInfo.source;
-      $("obsGrid").innerHTML = OBS_DEFS.map(d => { const isSel = state.selectedObs.has(d.key); const isExp = expected.includes(d.key); let cls = !state.obsConfirmed ? (isSel ? "selected" : "") : (isSel ? (isExp ? "confirmed-ok" : "confirmed-ng") : ""); const prefix = !state.obsConfirmed ? (isSel ? "☑ " : "☐ ") : (isSel ? (isExp ? "✅ " : "⚠️ ") : "— "); return `<button class="obs-chip ${cls}" ${state.obsConfirmed ? "disabled" : ""} onclick="toggleObs('${d.key}')">${prefix}${d.label}</button>`; }).join("");
-      $("btnConfirmObs").disabled = state.obsConfirmed || state.selectedObs.size === 0; $("btnClearObs").disabled = state.obsConfirmed || state.selectedObs.size === 0;
-      $("actionLockNote").textContent = state.obsConfirmed ? "（観察確定済み・選択可能）" : "（先に観察を確定してください）";
-      document.querySelectorAll("#mOptions .opt-card").forEach(btn => { btn.disabled = !state.obsConfirmed; });
-      updateHudRisk(); updateHybridMonitor();
-    }
-
-    function toggleObs(key) { if (state.obsConfirmed) return; const obsInfo = getObsMaxInfo(state.activeCase); if (state.selectedObs.has(key)) state.selectedObs.delete(key); else { if (state.selectedObs.size >= obsInfo.max) { showToast(`この症例の観察上限は ${obsInfo.max} 件です（${obsInfo.source}）`); return; } state.selectedObs.add(key); } renderObsPhase(); }
-    $("btnClearObs").onclick = () => { if (!state.obsConfirmed) { state.selectedObs.clear(); renderObsPhase(); } };
-
-    $("btnConfirmObs").onclick = () => {
-      if (state.obsConfirmed || state.selectedObs.size === 0) return; state.obsConfirmed = true;
-      const c = state.activeCase; const st = c.steps[state.stepIdx]; const expected = st.stepObs || c.relevantObs || ["neuro", "chest"];
-      const unneeded = Array.from(state.selectedObs).filter(k => !expected.includes(k)); const missed = expected.filter(k => !state.selectedObs.has(k));
-      const stepPen = unneeded.length * (state.mode === "exam" ? 5 : 3) + missed.length * (state.mode === "exam" ? 6 : 4);
-      state.unneededObsTotal += unneeded.length; state.missedObsTotal += missed.length; state.obsPenalty += stepPen;
-      const labelOf = (k) => (OBS_DEFS.find(d => d.key === k) || { label: k }).label;
-      $("obsEvalBox").classList.remove("hidden"); $("obsEvalBox").innerHTML = `<strong>観察確定評価（-${stepPen}点）</strong>：不要 ${unneeded.length}件${unneeded.length ? `（${unneeded.map(labelOf).join("、")}）` : ""} / 未選択 ${missed.length}件${missed.length ? `（${missed.map(labelOf).join("、")}）` : ""}`;
-      $("obsFindings").innerHTML = Array.from(state.selectedObs).map(k => `<div class="finding-item ${expected.includes(k) ? "" : "unneeded"}"><strong>${labelOf(k)}</strong>：${(c.observations && c.observations[k]) || "特記事項なし。"}</div>`).join("");
-      state.logs.push({ ok: unneeded.length === 0 && missed.length === 0, text: `STEP ${state.stepIdx + 1} 観察確定：${Array.from(state.selectedObs).map(labelOf).join("・")}（不要${unneeded.length}/未選択${missed.length}/-${stepPen}点）` });
-      setStageUI(2); renderObsPhase();
-    };
 
     function renderStep() {
-      const c = state.activeCase; const st = c.steps[state.stepIdx]; state.selectedObs = new Set(); state.obsConfirmed = false; state.pendingOption = null;
-      updateVitalsUI(state.vitals); setStageUI(1); $("progressBar").style.width = `${Math.round((state.stepIdx / c.steps.length) * 100)}%`;
-      $("mCategory").textContent = c.category; $("mStepBadge").textContent = `STEP ${state.stepIdx + 1}/${c.steps.length}`; $("mTitle").textContent = c.title; $("mPrompt").textContent = st.prompt;
-      $("mContext").textContent = state.stepIdx === 0 ? `${c.dispatch} ${st.context}` : st.context;
-      $("obsEvalBox").classList.add("hidden"); $("obsFindings").innerHTML = ""; $("actionPhase").classList.remove("hidden"); $("reassessPhase").classList.add("hidden"); $("eventBanner").classList.add("hidden"); $("mFeedback").classList.add("hidden");
-      state.currentOptions = shuffleArray(st.options); const keys = ["A", "B", "C", "D"];
-      $("mOptions").innerHTML = state.currentOptions.map((o, i) => `<button class="opt-card" disabled onclick="selectAction(${i})"><div class="opt-key">${keys[i]}</div><div>${o.text}</div></button>`).join("");
-      renderObsPhase();
+      const c = state.activeCase;
+      const st = c.steps[state.stepIdx];
+      const v = c.vitals;
+      $("sCat").textContent = c.category;
+      $("sStep").textContent = `${state.stepIdx + 1} / ${c.steps.length}`;
+      $("sTitle").textContent = c.title;
+      $("sDispatch").textContent = c.dispatch;
+      $("vHr").textContent = v.hr;
+      $("vBp").textContent = `${v.sbp}/${v.dbp}`;
+      $("vSpo2").textContent = `${v.spo2}%`;
+      $("vRr").textContent = v.rr;
+      $("vJcs").textContent = v.jcs;
+      $("vBt").textContent = v.bt;
+      $("sPrompt").textContent = st.prompt;
+      $("hintBody").textContent = st.hint || "ヒントはありません。";
+      setHintOpen(false);
+      $("sFeedback").classList.add("hidden");
+      $("sNextRow").classList.add("hidden");
+
+      const keys = ["A", "B", "C"];
+      $("sOpts").innerHTML = st.options.map((o, i) => `
+        <button class="opt" onclick="chooseOption(${i})">
+          <span class="opt-k">${keys[i]}</span>
+          <span>${o.text}</span>
+        </button>
+      `).join("");
     }
 
-    function selectAction(idx) {
-      if (!state.obsConfirmed) { showToast("先に観察を選択して確定してください"); return; }
-      const opt = state.currentOptions[idx]; if (!opt) return; state.pendingOption = opt; state.baseScore += opt.score; if (opt.check) state.checksDone.add(opt.check);
-      applyActionToScene(opt.text); setStageUI(3); $("actionPhase").classList.add("hidden"); $("reassessPhase").classList.remove("hidden"); $("btnReassess").disabled = true;
-      let wait = 3; $("reassessWait").textContent = wait; clearInterval(state.reassessTimer);
-      state.reassessTimer = setInterval(() => { wait--; $("reassessWait").textContent = Math.max(0, wait); if (wait <= 0) { clearInterval(state.reassessTimer); $("btnReassess").disabled = false; } }, 1000);
-    }
+    function chooseOption(idx) {
+      const c = state.activeCase;
+      const st = c.steps[state.stepIdx];
+      const opt = st.options[idx];
+      if (!opt) return;
 
-    $("btnReassess").onclick = () => {
-      const opt = state.pendingOption; const c = state.activeCase; if (!opt || !c) return; const d = opt.delta || {};
-      state.vitals = { ...state.vitals, hr: Math.max(0, state.vitals.hr + (d.hr || 0)), sbp: Math.max(0, state.vitals.sbp + (d.sbp || 0)), dbp: Math.max(0, state.vitals.dbp + (d.dbp || 0)), spo2: Math.max(0, Math.min(100, state.vitals.spo2 + (d.spo2 || 0))), rr: Math.max(0, state.vitals.rr + (d.rr || 0)), bt: Number((state.vitals.bt + (d.bt || 0)).toFixed(1)), jcs: d.jcs || state.vitals.jcs };
-      state.logs.push({ ok: opt.ok, text: `STEP ${state.stepIdx + 1} 処置：${opt.text}（${opt.note}）` });
-      const prob = calcSuddenProb();
-      if (!state.suddenTriggered && c.suddenEvent && Math.random() < prob) {
-        state.suddenTriggered = true; state.suddenWaveMode = c.suddenEvent.wave || "vtvf"; const ed = c.suddenEvent.delta || {};
-        state.vitals = { ...state.vitals, sbp: Math.max(0, state.vitals.sbp + (ed.sbp || 0)), spo2: Math.max(0, Math.min(100, state.vitals.spo2 + (ed.spo2 || 0))), jcs: ed.jcs || state.vitals.jcs };
-        $("eventBanner").textContent = `${c.suddenEvent.text}（判定時確率 ${Math.round(prob * 100)}%）`; $("eventBanner").classList.remove("hidden"); triggerSurgeEffect();
-        state.logs.push({ ok: false, text: `${c.suddenEvent.text}（確率 ${Math.round(prob * 100)}%）` });
+      document.querySelectorAll("#sOpts .opt").forEach(b => b.disabled = true);
+      state.score += opt.score;
+      state.answers.push({ prompt: st.prompt, chosen: opt.text, ok: opt.ok, reason: opt.reason });
+
+      const fb = $("sFeedback");
+      if (state.mode === "normal") {
+        fb.className = "feedback " + (opt.ok ? "ok" : "ng");
+        fb.innerHTML = `<strong>${opt.ok ? "適切" : "要見直し"}（+${opt.score}点）：</strong>${opt.reason}`;
+        fb.classList.remove("hidden");
+      } else {
+        fb.className = "feedback";
+        fb.textContent = "回答を記録しました。";
+        fb.classList.remove("hidden");
       }
-      updateVitalsUI(state.vitals); const fb = $("mFeedback"); fb.className = "feedback-box " + (opt.ok ? "ok" : "ng"); fb.innerHTML = `<strong>再評価完了（${opt.score >= 0 ? "+" : ""}${opt.score}点）：</strong>${opt.note}`; fb.classList.remove("hidden");
-      setTimeout(() => { state.stepIdx++; if (state.stepIdx >= c.steps.length) finishCase(); else renderStep(); }, 1150);
+      $("btnNext").textContent = state.stepIdx + 1 >= c.steps.length ? "結果を見る" : "次の設問へ";
+      $("sNextRow").classList.remove("hidden");
+    }
+
+    $("btnHintToggle").onclick = () => {
+      const isOpen = $("btnHintToggle").getAttribute("aria-expanded") === "true";
+      setHintOpen(!isOpen);
+    };
+
+    $("btnNext").onclick = () => {
+      if (state.stepIdx + 1 >= state.activeCase.steps.length) {
+        finishCase();
+      } else {
+        state.stepIdx++;
+        renderStep();
+      }
     };
 
     function finishCase() {
-      clearInterval(state.timerId); clearInterval(state.reassessTimer); $("progressBar").style.width = "100%";
-      const c = state.activeCase; const examRefPenalty = state.mode === "exam" ? state.refOpenedCount * 5 : 0; const required = c.requiredChecks || []; const missingChecks = required.filter(k => !isCheckDone(k, state.checksDone));
-      const finalScore = Math.max(0, Math.min(100, state.baseScore - state.obsPenalty - state.timePenalty - examRefPenalty)); const rank = finalScore >= 90 ? "S" : finalScore >= 75 ? "A" : finalScore >= 55 ? "B" : "C";
-      const result = { date: new Date().toLocaleString("ja-JP"), caseId: c.id, title: c.title, category: c.category, mode: state.mode, score: finalScore, rank, elapsedSec: state.elapsedSec, baseScore: state.baseScore, obsPenalty: state.obsPenalty, timePenalty: state.timePenalty, examRefPenalty, unneededObsTotal: state.unneededObsTotal, missedObsTotal: state.missedObsTotal, suddenTriggered: state.suddenTriggered, missingChecks, checksDone: Array.from(state.checksDone), requiredChecks: required, sbar: $("sbarMemo").value.trim(), logs: state.logs };
-      state.lastResult = result; let hist = []; try { hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"); } catch {} hist.unshift(result); localStorage.setItem(STORAGE_HISTORY, JSON.stringify(hist.slice(0, 60)));
-      $("resRank").textContent = rank; $("resTitle").textContent = `${c.title}（${c.category}）`; $("resMeta").textContent = `最終 ${finalScore}点（基礎 ${state.baseScore} / 観察過不足 -${state.obsPenalty} / 時間 -${state.timePenalty} / 参照 -${examRefPenalty}）｜時間 ${fmtTime(state.elapsedSec)}`;
-      $("tabSummary").innerHTML = `<div class="grid-2"><div class="card" style="margin:0; background:var(--panel-2);"><h3 style="margin-top:0;">観察・チェック・急変結果</h3><p style="font-size:0.86rem;">不要観察：${state.unneededObsTotal}件 / 必要観察の未選択：${state.missedObsTotal}件</p><p style="font-size:0.86rem;">抜け漏れ：${missingChecks.join("、") || "なし（全達成）"}</p><p style="font-size:0.86rem;">急変発生：${state.suddenTriggered ? "あり" : "なし"}</p></div><div class="card" style="margin:0; background:var(--panel-2);"><h3 style="margin-top:0;">SBAR / MIST メモ</h3><p style="font-size:0.86rem; white-space:pre-wrap; margin:0;">${result.sbar || "（入力なし）"}</p></div></div>`;
-      $("tabTimeline").innerHTML = result.logs.map(l => `<div class="tl-item ${l.ok ? "" : "ng"}">${l.text}</div>`).join("");
-      $("tabChecklist").innerHTML = required.map(k => { const ok = isCheckDone(k, state.checksDone); return `<div class="check-row"><span>${k}</span><span class="badge ${ok ? "green" : "red"}">${ok ? "実施済" : "未実施"}</span></div>`; }).join("");
+      const c = state.activeCase;
+      const record = {
+        date: new Date().toLocaleString("ja-JP"),
+        title: c.title,
+        category: c.category,
+        mode: state.mode,
+        score: state.score,
+        memo: $("sbarInput").value.trim()
+      };
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch {}
+      hist.unshift(record);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(hist.slice(0, 40)));
+
+      $("rTitle").textContent = `${c.title}（${c.category}）`;
+      $("rScore").textContent = `${state.score} / 100 点`;
+      $("rDetails").innerHTML = state.answers.map((a, i) => `
+        <div class="hist-item" style="border-left-color:${a.ok ? "var(--green)" : "var(--red)"}">
+          <div><strong>Q${i + 1}. ${a.prompt}</strong> <span class="badge ${a.ok ? "ok" : "ng"}">${a.ok ? "正解" : "再確認"}</span></div>
+          <div class="muted">選択：${a.chosen}</div>
+          <div style="margin-top:4px; font-size:0.88rem;">${a.reason}</div>
+        </div>
+      `).join("") + (record.memo ? `<div class="muted" style="margin-top:8px;">メモ：${record.memo}</div>` : "");
       showView("viewResult");
     }
 
-    function downloadJson(obj, filename) { const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); URL.revokeObjectURL(a.href); }
-
-    function updateCaseImgBadge(caseId) {
-      const entry = loadCasePostureImgsMap()[caseId] || {};
-      const count = ["supine", "sitting", "lateral", "shock"].filter(k => String(entry[k] || "").trim()).length;
-      $("caseImgTargetLabel").textContent = caseId;
-      $("caseImgOverrideBadge").textContent = count ? `上書き中（${count}/4）` : "上書きなし";
-      $("caseImgOverrideBadge").className = "badge " + (count ? "amber" : "green");
+    function renderHistory() {
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch {}
+      $("historyList").innerHTML = hist.map(h => `
+        <div class="hist-item">
+          <div><strong>${h.title}</strong> — ${h.score}点 <span class="badge">${h.mode === "exam" ? "テスト" : "通常"}</span></div>
+          <div class="muted">${h.date}${h.memo ? `｜${h.memo}` : ""}</div>
+        </div>
+      `).join("") || `<div class="muted">履歴はまだありません。</div>`;
     }
 
-    function openInstructor() {
-      state.prevView = !$("viewMission").classList.contains("hidden") ? "viewMission" : "viewHome";
-      const imgs = loadPostureImgs();
-      $("imgUrlSupine").value = imgs.supine || ""; $("imgUrlSitting").value = imgs.sitting || ""; $("imgUrlLateral").value = imgs.lateral || ""; $("imgUrlShock").value = imgs.shock || "";
-      const all = getAllCases(); const curId = state.activeCase ? state.activeCase.id : all[0].id;
-      $("instCaseSelect").innerHTML = all.map(c => `<option value="${c.id}">${c.id}：${c.title}（${c.category}）</option>`).join("");
-      $("instCaseSelect").value = curId; $("cfgGlobalObsMax").value = String(getGlobalObsMax()); loadCaseForms(curId); showView("viewInstructor");
-    }
-
-    function loadCaseForms(caseId) {
-      const c = getAllCases().find(x => x.id === caseId); if (!c) return;
-      const caseImgs = loadCasePostureImgsMap()[caseId] || {};
-      $("caseImgSupine").value = caseImgs.supine || "";
-      $("caseImgSitting").value = caseImgs.sitting || "";
-      $("caseImgLateral").value = caseImgs.lateral || "";
-      $("caseImgShock").value = caseImgs.shock || "";
-      updateCaseImgBadge(caseId);
-
-      const rawMax = loadCaseObsMaxMap()[caseId]; $("cfgCaseObsMax").value = [1, 2, 3].includes(Number(rawMax)) ? String(rawMax) : "default";
-      const cfg = getRiskConfig(c); $("cfgBaseProb").value = cfg.baseSuddenProb; $("cfgTimeRate").value = cfg.timeRatePerMin; $("cfgObsRate").value = cfg.obsRatePerCount; $("cfgMaxProb").value = cfg.maxProb; updateFormulaPreview();
-    }
-
-    function updateFormulaPreview() { const b = Number($("cfgBaseProb").value || 0), t = Number($("cfgTimeRate").value || 0), o = Number($("cfgObsRate").value || 0), m = Number($("cfgMaxProb").value || 0.85); $("cfgFormulaPreview").textContent = `試算（3分経過・過不足2件時）：${Math.round(Math.min(m, b + 3*t + 2*o)*100)}%（上限 ${Math.round(m*100)}%）`; }
-    function applyPreset(preset) { const map = { low: { b: 0.08, t: 0.08, o: 0.03, m: 0.65 }, mid: { b: 0.18, t: 0.16, o: 0.06, m: 0.88 }, high: { b: 0.30, t: 0.25, o: 0.10, m: 0.98 } }; const p = map[preset]; $("cfgBaseProb").value = p.b; $("cfgTimeRate").value = p.t; $("cfgObsRate").value = p.o; $("cfgMaxProb").value = p.m; updateFormulaPreview(); }
-
-    $("btnSavePostureImgs").onclick = () => { savePostureImgs({ supine: $("imgUrlSupine").value.trim(), sitting: $("imgUrlSitting").value.trim(), lateral: $("imgUrlLateral").value.trim(), shock: $("imgUrlShock").value.trim() }); updateHybridMonitor(); showToast("全体共通の体位画像を保存しました"); };
-    $("btnClearPostureImgs").onclick = () => { localStorage.removeItem(STORAGE_POSTURE_IMGS); $("imgUrlSupine").value = $("imgUrlSitting").value = $("imgUrlLateral").value = $("imgUrlShock").value = ""; updateHybridMonitor(); showToast("全体共通画像をクリアしました"); };
-
-    $("btnSaveCasePostureImgs").onclick = () => {
-      const id = $("instCaseSelect").value;
-      const map = loadCasePostureImgsMap();
-      const entry = {
-        supine: $("caseImgSupine").value.trim(),
-        sitting: $("caseImgSitting").value.trim(),
-        lateral: $("caseImgLateral").value.trim(),
-        shock: $("caseImgShock").value.trim()
+    document.querySelectorAll("#modePills .pill").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#modePills .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.mode = btn.dataset.mode;
+        $("modeBadge").textContent = state.mode === "exam" ? "テスト" : "通常";
       };
-      if (Object.values(entry).some(Boolean)) map[id] = entry;
-      else delete map[id];
-      saveCasePostureImgsMap(map);
-      updateCaseImgBadge(id);
-      renderCaseGrid();
-      updateHybridMonitor();
-      showToast(`${id} の体位画像上書きを保存しました`);
+    });
+    document.querySelectorAll("#catPills .pill").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll("#catPills .pill").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.cat = btn.dataset.cat;
+        renderHome();
+      };
+    });
+    $("searchInput").oninput = (e) => { state.q = e.target.value; renderHome(); };
+    $("btnRandom").onclick = () => startCase(CASES[Math.floor(Math.random() * CASES.length)].id);
+    $("btnRetry").onclick = () => startCase(state.activeCase.id);
+    $("btnGoHome").onclick = $("btnResultHome").onclick = () => showView("viewHome");
+    $("btnGoHistory").onclick = () => { renderHistory(); showView("viewHistory"); };
+    $("btnClearHistory").onclick = () => { localStorage.removeItem(HISTORY_KEY); renderHistory(); };
+
+    $("btnExportText").onclick = openExportModal;
+    $("btnCloseExport").onclick = () => $("exportModal").classList.add("hidden");
+    $("exportModal").onclick = (e) => { if (e.target === $("exportModal")) $("exportModal").classList.add("hidden"); };
+    $("optIncludeAnswers").onclick = () => {
+      state.includeAnswers = !state.includeAnswers;
+      $("optIncludeAnswers").classList.toggle("active", state.includeAnswers);
+      $("optIncludeAnswers").textContent = state.includeAnswers ? "解答・解説を含める" : "問題・ヒントのみ";
+      $("exportTextarea").value = buildStudyText(state.includeAnswers);
     };
-    $("btnResetCasePostureImgs").onclick = () => {
-      const id = $("instCaseSelect").value;
-      const map = loadCasePostureImgsMap();
-      delete map[id];
-      saveCasePostureImgsMap(map);
-      loadCaseForms(id);
-      renderCaseGrid();
-      updateHybridMonitor();
-      showToast(`${id} の上書きを解除しました`);
-    };
-    $("btnResetAllCasePostureImgs").onclick = () => {
-      localStorage.removeItem(STORAGE_CASE_POSTURE_IMGS);
-      loadCaseForms($("instCaseSelect").value);
-      renderCaseGrid();
-      updateHybridMonitor();
-      showToast("全症例の画像上書きを初期化しました");
+    $("btnCopyExport").onclick = async () => {
+      const text = $("exportTextarea").value;
+      try {
+        await navigator.clipboard.writeText(text);
+        $("copyStatus").textContent = "コピーしました。";
+      } catch {
+        $("exportTextarea").focus();
+        $("exportTextarea").select();
+        document.execCommand("copy");
+        $("copyStatus").textContent = "選択してコピーしました。";
+      }
     };
 
-    $("instCaseSelect").addEventListener("change", (e) => loadCaseForms(e.target.value));
-    ["cfgBaseProb", "cfgTimeRate", "cfgObsRate", "cfgMaxProb"].forEach(id => $(id).addEventListener("input", updateFormulaPreview));
-    $("btnSaveObsMax").onclick = () => { const id = $("instCaseSelect").value; setGlobalObsMax($("cfgGlobalObsMax").value); const map = loadCaseObsMaxMap(); const sel = $("cfgCaseObsMax").value; if (sel === "default") delete map[id]; else map[id] = Number(sel); saveCaseObsMaxMap(map); renderCaseGrid(); if (state.activeCase && !state.obsConfirmed) renderObsPhase(); showToast("観察選択上限を保存しました"); };
-    $("btnResetCaseObsMax").onclick = () => { const id = $("instCaseSelect").value; const map = loadCaseObsMaxMap(); delete map[id]; saveCaseObsMaxMap(map); loadCaseForms(id); renderCaseGrid(); if (state.activeCase && !state.obsConfirmed) renderObsPhase(); showToast("この症例の個別上限を解除しました"); };
-    $("btnResetAllObsMax").onclick = () => { localStorage.removeItem(STORAGE_OBS_GLOBAL_MAX); localStorage.removeItem(STORAGE_OBS_CASE_MAX); $("cfgGlobalObsMax").value = "2"; loadCaseForms($("instCaseSelect").value); renderCaseGrid(); if (state.activeCase && !state.obsConfirmed) renderObsPhase(); showToast("観察上限設定を初期化しました"); };
-    $("btnPresetLow").onclick = () => applyPreset("low"); $("btnPresetMid").onclick = () => applyPreset("mid"); $("btnPresetHigh").onclick = () => applyPreset("high");
-    $("btnSaveRiskCfg").onclick = () => { const id = $("instCaseSelect").value; const overrides = loadOverrides(); overrides[id] = { baseSuddenProb: Math.min(0.8, Math.max(0, Number($("cfgBaseProb").value || 0))), timeRatePerMin: Math.min(0.5, Math.max(0, Number($("cfgTimeRate").value || 0))), obsRatePerCount: Math.min(0.3, Math.max(0, Number($("cfgObsRate").value || 0))), maxProb: Math.min(0.99, Math.max(0.1, Number($("cfgMaxProb").value || 0.85))) }; saveOverrides(overrides); renderCaseGrid(); if (state.activeCase && state.activeCase.id === id) updateHudRisk(); showToast("急変確率パラメータを保存しました"); };
-    $("btnExportRiskCfg").onclick = () => downloadJson({ globalObsMax: getGlobalObsMax(), caseObsMax: loadCaseObsMaxMap(), riskOverrides: loadOverrides(), postureImgs: loadPostureImgs(), casePostureImgs: loadCasePostureImgsMap() }, "ems_instructor_config.json");
-    $("btnResetOneRiskCfg").onclick = () => { const id = $("instCaseSelect").value; const o = loadOverrides(); delete o[id]; saveOverrides(o); loadCaseForms(id); renderCaseGrid(); showToast("既定値に戻しました"); };
-    $("btnResetAllRiskCfg").onclick = () => { localStorage.removeItem(STORAGE_RISK_OVERRIDES); loadCaseForms($("instCaseSelect").value); renderCaseGrid(); showToast("全症例の調整を初期化しました"); };
-    $("btnLoadTemplate").onclick = () => { $("customJsonInput").value = JSON.stringify([{ id: "custom_" + Date.now(), category: "内因性", title: "署内オリジナル想定", level: "初級", dispatch: "テスト想定", vitals: { hr: 110, sbp: 95, dbp: 60, spo2: 92, rr: 22, jcs: "1", bt: 36.6 }, relevantObs: ["chest", "glucose"], riskConfig: { baseSuddenProb: 0.25, timeRatePerMin: 0.2, obsRatePerCount: 0.08, maxProb: 0.9 }, requiredChecks: ["酸素投与"], suddenEvent: { text: "【急変発生】呼吸抑制！", wave: "arrest", delta: { spo2: -15, jcs: "100" } }, observations: { neuro: "JCS 1", bp_diff: "左右差なし", glucose: "血糖 110", chest: "喘鳴あり", scene: "室内" }, steps: [{ prompt: "対応は？", context: "確認", stepObs: ["chest"], options: [{ text: "酸素投与", score: 100, ok: true, check: "酸素投与", delta: { spo2: 5 }, note: "OK" }] }] }], null, 2); };
-    $("btnSaveCustom").onclick = () => { try { const parsed = JSON.parse($("customJsonInput").value); const arr = Array.isArray(parsed) ? parsed : [parsed]; localStorage.setItem(STORAGE_CUSTOM, JSON.stringify([...getCustomCases(), ...arr])); renderCaseGrid(); openInstructor(); showToast("カスタム症例を追加しました"); } catch { showToast("JSON形式エラー"); } };
-    $("btnResetCustom").onclick = () => { localStorage.removeItem(STORAGE_CUSTOM); renderCaseGrid(); showToast("カスタム症例を削除しました"); };
-
-    document.querySelectorAll("#postureSwitch .posture-btn").forEach(btn => { btn.onclick = () => { state.posture = btn.dataset.posture; updateHybridMonitor(); showToast(`体位を「${POSTURE_META[state.posture].label}」に設定`); }; });
-    document.querySelectorAll("#modePills .pill").forEach(btn => { btn.onclick = () => { document.querySelectorAll("#modePills .pill").forEach(b => b.classList.remove("active")); btn.classList.add("active"); state.mode = btn.dataset.mode; $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常"; }; });
-    document.querySelectorAll("#catPills .pill").forEach(btn => { btn.onclick = () => { document.querySelectorAll("#catPills .pill").forEach(b => b.classList.remove("active")); btn.classList.add("active"); state.cat = btn.dataset.cat; renderCaseGrid(); }; });
-    $("searchInput").oninput = (e) => { state.search = e.target.value; renderCaseGrid(); };
-    $("btnRandom").onclick = () => { const all = getAllCases(); startCase(all[Math.floor(Math.random() * all.length)].id); };
-    $("btnAbort").onclick = () => { clearInterval(state.timerId); clearInterval(state.reassessTimer); state.vitals = null; updateVitalsUI(null); $("progressBar").style.width = "0%"; showView("viewHome"); };
-    $("btnBackHome").onclick = () => { state.vitals = null; updateVitalsUI(null); $("progressBar").style.width = "0%"; showView("viewHome"); };
-    $("btnRef").onclick = () => { $("refDrawer").classList.add("open"); $("drawerBackdrop").classList.add("open"); if (!$("viewMission").classList.contains("hidden")) { state.refOpenedCount++; if (state.mode === "exam") showToast("試験モード：参照履歴を記録（-5点）"); } };
-    $("btnCloseDrawer").onclick = $("drawerBackdrop").onclick = () => { $("refDrawer").classList.remove("open"); $("drawerBackdrop").classList.remove("open"); };
-    $("btnInstructor").onclick = openInstructor; $("btnInstBack").onclick = () => showView(state.prevView || "viewHome");
-    $("btnCopySummary").onclick = async () => { const r = state.lastResult; if (!r) return; await navigator.clipboard.writeText(`【救急想定訓練ログ】${r.title}\n評価: ${r.rank}（${r.score}点） / 時間: ${fmtTime(r.elapsedSec)}\n不要観察: ${r.unneededObsTotal} / 未選択: ${r.missedObsTotal}\n抜け漏れ: ${r.missingChecks.join("、") || "なし"}`); showToast("共有テキストをコピーしました"); };
-    $("btnExportJson").onclick = () => { if (state.lastResult) downloadJson(state.lastResult, `ems_log_${state.lastResult.caseId}.json`); };
-    $("btnShowHistory").onclick = () => { let hist = []; try { hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"); } catch {} $("historyList").innerHTML = hist.map(h => `<div class="tl-item"><strong>${h.title}</strong> - ${h.rank}（${h.score}点）<div class="muted">${h.date}｜時間 ${fmtTime(h.elapsedSec)}｜不要${h.unneededObsTotal||0}/未選択${h.missedObsTotal||0}</div></div>`).join("") || `<div class="muted">履歴なし</div>`; showView("viewHistory"); };
-    $("btnHistoryBack").onclick = () => showView("viewHome");
-    $("btnExportAllHistory").onclick = () => downloadJson(JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"), "ems_all_history.json");
-    $("btnClearHistory").onclick = () => { localStorage.removeItem(STORAGE_HISTORY); $("historyList").innerHTML = `<div class="muted">履歴なし</div>`; showToast("履歴を削除しました"); };
-    document.querySelectorAll("#resTabs .pill").forEach(btn => { btn.onclick = () => { document.querySelectorAll("#resTabs .pill").forEach(b => b.classList.remove("active")); btn.classList.add("active"); ["summary", "timeline", "checklist"].forEach(t => $(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`).classList.toggle("hidden", t !== btn.dataset.tab)); }; });
-
-    stopEcgLoop();
-    renderCaseGrid();
+    renderHome();
   </script>
 </body>
 </html>
