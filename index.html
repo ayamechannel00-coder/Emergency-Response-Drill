@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>救急想定訓練 HUD｜体位追従SVG・症例別描画・波形Canvas対応版</title>
+  <title>救急想定訓練 HUD｜ハイブリッド体位モニター版（症例別画像上書き対応）</title>
   <style>
     :root {
       --bg: #0b0f14; --panel: #131a23; --panel-2: #19222e; --border: #263345;
@@ -63,66 +63,64 @@
     .vital-lbl { font-size: 0.65rem; color: var(--muted); font-weight: 700; }
     .vital-val { font-size: 0.88rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 
-    /* 座標追従SVG現場モニター */
-    .scene-monitor {
+    .hybrid-monitor {
       margin: 12px 0;
-      display: grid;
-      grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.9fr);
-      gap: 10px;
       background: #0a1017;
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 10px;
-      align-items: center;
+      padding: 12px;
     }
-    @media (max-width: 720px) { .scene-monitor { grid-template-columns: 1fr; } }
-    .scene-svg-wrap {
-      background: radial-gradient(circle at 48% 36%, rgba(34,211,238,0.09), rgba(6,10,15,0.97) 76%);
+    .hybrid-monitor.alarm { border-color: rgba(239,68,68,0.85); box-shadow: inset 0 0 18px rgba(239,68,68,0.22); }
+    .layer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .posture-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+    .posture-btn { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel-2); font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+    .posture-btn.active { border-color: var(--cyan); background: var(--cyan-dim); color: var(--cyan); }
+
+    .visual-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 10px;
+      align-items: stretch;
+      margin-bottom: 10px;
+    }
+    @media (max-width: 760px) { .visual-stage { grid-template-columns: 1fr; } }
+
+    .asset-frame {
+      position: relative;
+      min-height: 158px;
+      background: radial-gradient(circle at 50% 40%, rgba(34,211,238,0.08), rgba(6,10,15,0.96) 78%);
       border: 1px solid #1e293b;
       border-radius: 10px;
       overflow: hidden;
-      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    .scene-svg-wrap.alarm { border-color: rgba(239,68,68,0.85); box-shadow: inset 0 0 22px rgba(239,68,68,0.28); }
-    .scene-caption {
-      position: absolute; top: 6px; left: 8px; font-size: 0.68rem; font-weight: 800;
-      color: var(--cyan); background: rgba(11,15,20,0.84); padding: 2px 7px; border-radius: 6px;
-      border: 1px solid rgba(34,211,238,0.32); z-index: 2;
+    .asset-tag {
+      position: absolute; top: 6px; left: 8px; z-index: 3;
+      font-size: 0.68rem; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+      background: rgba(11,15,20,0.86); border: 1px solid rgba(34,211,238,0.35); color: var(--cyan);
     }
-    .scene-posture-badge {
-      position: absolute; top: 6px; right: 8px; font-size: 0.68rem; font-weight: 700;
-      color: #e2e8f0; background: rgba(11,15,20,0.84); padding: 2px 7px; border-radius: 6px;
-      border: 1px solid #334155; z-index: 2;
-    }
-    svg#patientSvg { width: 100%; height: 192px; display: block; }
+    .asset-tag.override { border-color: rgba(16,185,129,0.55); color: #6ee7b7; }
+    .asset-tag.fallback { border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+    .asset-frame img { width: 100%; height: 158px; object-fit: contain; display: block; background: #070c12; }
+    .asset-frame svg { width: 100%; height: 158px; display: block; }
 
-    .chest-breath {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: breathCycle var(--rr-dur) ease-in-out infinite;
-    }
+    .chest-breath { transform-box: fill-box; transform-origin: center; animation: breathCycle var(--rr-dur) ease-in-out infinite; }
     .chest-breath.stopped { animation: none; opacity: 0.35; }
-    @keyframes breathCycle {
-      0%, 100% { transform: scale(1, 1); opacity: 0.72; }
-      45% { transform: scale(1.08, 1.16); opacity: 1; }
-    }
-    .body-group { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 188px 118px; }
-    .body-group.posture-sitting { transform: rotate(-22deg) translate(-12px, -13px); }
-    .body-group.posture-lateral { transform: scaleY(0.88) translate(0px, 11px); }
-    .body-group.posture-shock { transform: rotate(9deg) translate(4px, 3px); }
-    .backrest-group { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 145px 128px; }
-    .backrest-group.sitting { transform: rotate(-22deg) translate(-10px, -10px); }
+    @keyframes breathCycle { 0%, 100% { transform: scale(1, 1); } 45% { transform: scale(1.06, 1.12); } }
+    .svg-body { transition: transform 0.4s ease; transform-origin: 190px 104px; }
+    .svg-body.sitting { transform: rotate(-18deg) translate(-10px, -9px); }
+    .svg-body.lateral { transform: scaleY(0.9) translate(0, 8px); }
+    .svg-body.shock { transform: rotate(8deg) translate(4px, 2px); }
 
-    .finding-anchor { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
-    .finding-pulse { animation: fPulse 1.2s ease-in-out infinite alternate; }
-    @keyframes fPulse { from { opacity: 0.65; } to { opacity: 1; } }
-    .bleed-pulse { transform-box: fill-box; transform-origin: center; animation: bPulse 0.85s ease-in-out infinite alternate; }
-    @keyframes bPulse { from { opacity: 0.55; transform: scale(0.95); } to { opacity: 1; transform: scale(1.08); } }
-
-    .scene-status { display: flex; flex-direction: column; gap: 6px; font-size: 0.8rem; }
-    .status-line { display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #111823; border: 1px solid #1e293b; border-radius: 8px; padding: 6px 8px; }
-    .status-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
-    .chip { font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
+    .layer-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 820px) { .layer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .layer-card { background: #111823; border: 1px solid #1e293b; border-radius: 9px; padding: 8px 10px; }
+    .layer-card .k { font-size: 0.7rem; color: var(--muted); font-weight: 700; }
+    .layer-card .v { font-size: 0.86rem; font-weight: 800; margin-top: 2px; }
+    .status-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip { font-size: 0.73rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
     .chip.ok { background: var(--green-dim); color: #6ee7b7; border-color: rgba(16,185,129,0.5); }
     .chip.warn { background: var(--amber-dim); color: #fcd34d; border-color: rgba(245,158,11,0.5); }
     .chip.crit { background: var(--red-dim); color: #fca5a5; border-color: rgba(239,68,68,0.5); }
@@ -242,7 +240,7 @@
       <div class="card">
         <h2>事案対応シミュレーション設定（2段階選択方式）</h2>
         <p class="muted" style="margin:0 0 10px;">
-          各ステップで「① 必要な観察を選択して確定」→「② 体位追従SVG現場モニターと照合しつつ処置を選択」→「③ 再評価ループ」の順に進みます。
+          体位画像は「症例ID別上書き → 全体共通 → SVG自動フォールバック」の順で適用されます。
         </p>
         <div class="row" style="justify-content:space-between;">
           <div class="mode-pills" id="modePills">
@@ -285,161 +283,52 @@
         <h2 id="mPrompt" style="font-size:1.08rem; margin:6px 0 2px;">--</h2>
         <p id="mContext" class="muted" style="margin:0;">--</p>
 
-        <!-- 体位追従SVG 現場モニター -->
-        <div class="scene-monitor">
-          <div class="scene-svg-wrap" id="sceneSvgWrap">
-            <div class="scene-caption" id="svgSceneLabel">現場モニター</div>
-            <div class="scene-posture-badge" id="svgPostureBadge">体位: 仰臥位</div>
-            <svg id="patientSvg" viewBox="0 0 420 192" xmlns="http://www.w3.org/2000/svg" aria-label="体位追従患者状態SVGモニター">
-              <defs>
-                <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#e2b89b" id="skinStop1"/>
-                  <stop offset="100%" stop-color="#c49478" id="skinStop2"/>
-                </linearGradient>
-                <linearGradient id="lungGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.34"/>
-                  <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.16"/>
-                  <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.34"/>
-                </linearGradient>
-                <radialGradient id="beaconGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#ef4444" stop-opacity="0.35"/>
-                  <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
-                </radialGradient>
-              </defs>
-
-              <rect id="layerAlarmGlow" x="0" y="0" width="420" height="192" fill="url(#beaconGlow)" class="hidden finding-pulse"/>
-
-              <g id="stretcherLayer">
-                <g id="backrestGroup" class="backrest-group">
-                  <line x1="88" y1="142" x2="148" y2="142" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
-                </g>
-                <line x1="42" y1="142" x2="386" y2="142" stroke="#475569" stroke-width="5" stroke-linecap="round"/>
-                <line x1="56" y1="142" x2="372" y2="142" stroke="#1e293b" stroke-width="2" stroke-dasharray="6 4"/>
-                <path d="M158,129 L322,129 M158,129 L158,142 M240,129 L240,142 M322,129 L322,142" stroke="#64748b" stroke-width="2" fill="none"/>
-                <line x1="86" y1="142" x2="76" y2="172" stroke="#334155" stroke-width="4.5" stroke-linecap="round"/>
-                <line x1="342" y1="142" x2="352" y2="172" stroke="#334155" stroke-width="4.5" stroke-linecap="round"/>
-                <circle cx="75" cy="176" r="6" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
-                <circle cx="353" cy="176" r="6" fill="#0f172a" stroke="#64748b" stroke-width="2"/>
-              </g>
-
-              <g id="bodyGroup" class="body-group">
-                <path d="M88,96 C92,80 118,78 128,92 C132,100 130,112 122,118 L92,118 Z" fill="#334155" opacity="0.65"/>
-                <ellipse cx="109" cy="104" rx="19" ry="16" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.8"/>
-                <ellipse cx="111" cy="108" rx="3.5" ry="5.5" fill="#b8866a" stroke="#7c5b48" stroke-width="1"/>
-                <g id="faceDetails">
-                  <line id="eyeLine" x1="94" y1="102" x2="103" y2="102" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
-                  <circle id="eyeDot" cx="98.5" cy="102" r="1.8" fill="#0f172a"/>
-                  <path id="mouthLine" d="M93,112 Q98,113 103,112" stroke="#7c2d12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-                </g>
-
-                <path d="M123,112 L142,108 L144,128 L123,124 Z" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.5"/>
-                <path d="M140,100 C168,94 212,96 240,105 C246,108 246,129 238,133 C208,138 168,138 140,131 Z" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.8"/>
-                <path d="M158,107 Q166,119 158,130 M170,106 Q178,119 170,131 M182,106 Q190,119 182,131" stroke="#7c5b48" stroke-width="1.1" opacity="0.5" fill="none"/>
-                <ellipse id="layerPregnancy" cx="218" cy="121" rx="22" ry="15" fill="rgba(226,184,155,0.9)" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="3 2" class="hidden"/>
-
-                <g id="chestBreath" class="chest-breath">
-                  <ellipse cx="174" cy="117" rx="28" ry="14" fill="url(#lungGrad)" stroke="#22d3ee" stroke-width="1.6"/>
-                  <line x1="174" y1="104" x2="174" y2="130" stroke="#22d3ee" stroke-width="1" stroke-dasharray="2 2" opacity="0.7"/>
-                </g>
-
-                <path d="M154,120 L186,131 L218,130" stroke="#94a3b8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <path d="M154,120 L186,131 L218,130" stroke="url(#skinGrad)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <circle cx="222" cy="130" r="4.5" fill="url(#skinGrad)" stroke="#94a3b8" stroke-width="1.2"/>
-
-                <path d="M238,114 L306,119 L364,126" stroke="#94a3b8" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <path d="M238,114 L306,119 L364,126" stroke="#334155" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-                <path d="M364,126 L378,132 L376,140 L356,139 Z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
-
-                <g id="layerBurn" class="hidden finding-pulse">
-                  <ellipse cx="103" cy="104" rx="11" ry="11" fill="rgba(239,68,68,0.45)" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="2 2"/>
-                  <path d="M144,102 C168,98 196,100 206,109 L204,132 L144,130 Z" fill="rgba(239,68,68,0.34)" stroke="#fb923c" stroke-width="1.6"/>
-                  <path d="M156,121 L196,131" stroke="#f97316" stroke-width="6" stroke-linecap="round" opacity="0.72"/>
-                </g>
-
-                <g id="layerAnisocoria" class="hidden finding-pulse">
-                  <circle cx="98.5" cy="102" r="2.2" fill="#22d3ee"/>
-                  <circle cx="105" cy="98" r="5.5" fill="none" stroke="#ef4444" stroke-width="1.8"/>
-                  <circle cx="105" cy="98" r="2.6" fill="#ef4444"/>
-                </g>
-
-                <g id="layerBleedLeg" class="hidden bleed-pulse">
-                  <ellipse cx="292" cy="119" rx="14" ry="8" fill="rgba(220,38,38,0.68)" stroke="#fecaca" stroke-width="1.3"/>
-                  <circle cx="304" cy="130" r="4" fill="#ef4444"/>
-                  <circle cx="312" cy="138" r="3" fill="#dc2626"/>
-                </g>
-                <g id="layerBleedOb" class="hidden bleed-pulse">
-                  <ellipse cx="238" cy="132" rx="12" ry="6" fill="rgba(220,38,38,0.65)" stroke="#fecaca" stroke-width="1.2"/>
-                  <circle cx="246" cy="140" r="3.5" fill="#ef4444"/>
-                </g>
-
-                <path id="layerCollar" d="M126,99 L143,99 L146,132 L125,129 Z" fill="#f59e0b" fill-opacity="0.78" stroke="#fef08a" stroke-width="1.5" class="hidden"/>
-                <g id="layerO2" class="hidden">
-                  <path d="M92,98 L77,106 L92,117 Z" fill="rgba(34,211,238,0.45)" stroke="#22d3ee" stroke-width="1.8"/>
-                  <path d="M77,106 C62,112 58,132 74,140" stroke="#22d3ee" stroke-width="1.6" fill="none" stroke-dasharray="3 2"/>
-                </g>
-                <g id="layerEcgPads" class="hidden">
-                  <circle cx="163" cy="111" r="3.2" fill="#ef4444"/>
-                  <circle cx="185" cy="111" r="3.2" fill="#f59e0b"/>
-                  <circle cx="176" cy="126" r="3.2" fill="#10b981"/>
-                </g>
-              </g>
-
-              <!-- 観察確定後の所見レイヤー（体位座標追従＋衝突回避） -->
-              <g id="layerFindingNeuro" class="hidden finding-anchor">
-                <g class="finding-pulse">
-                  <circle cx="109" cy="64" r="13" fill="rgba(245,158,11,0.22)" stroke="#f59e0b" stroke-width="1.8"/>
-                  <circle cx="105" cy="64" r="3" fill="#fef08a"/>
-                  <circle cx="114" cy="64" r="5" fill="none" stroke="#ef4444" stroke-width="1.8"/>
-                  <rect x="64" y="34" width="90" height="16" rx="5" fill="rgba(15,23,42,0.88)" stroke="#f59e0b" stroke-width="1.2"/>
-                  <text x="109" y="45" font-size="8.5" font-weight="800" fill="#fcd34d" text-anchor="middle" id="neuroBadgeText">神経・瞳孔</text>
-                </g>
-              </g>
-              <g id="layerFindingChest" class="hidden finding-anchor">
-                <g class="finding-pulse">
-                  <rect x="148" y="48" width="84" height="19" rx="6" fill="rgba(239,68,68,0.24)" stroke="#ef4444" stroke-width="1.5"/>
-                  <text x="190" y="61" font-size="8.5" font-weight="800" fill="#fca5a5" text-anchor="middle" id="chestBadgeText">肺野・呼吸音</text>
-                  <path d="M190,69 L190,94" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="3 2"/>
-                </g>
-              </g>
-              <g id="layerFindingBp" class="hidden finding-anchor">
-                <g class="finding-pulse">
-                  <rect x="206" y="152" width="92" height="19" rx="6" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.5"/>
-                  <text x="252" y="165" font-size="8.5" font-weight="800" fill="#fcd34d" text-anchor="middle">左右血圧・脈拍差</text>
-                </g>
-              </g>
-              <g id="layerFindingGlucose" class="hidden finding-anchor">
-                <g class="finding-pulse">
-                  <rect x="30" y="152" width="82" height="19" rx="6" fill="rgba(34,211,238,0.24)" stroke="#22d3ee" stroke-width="1.5"/>
-                  <text x="71" y="165" font-size="8.5" font-weight="800" fill="#67e8f9" text-anchor="middle">血糖・SAMPLE</text>
-                </g>
-              </g>
-              <g id="layerFindingScene" class="hidden finding-anchor">
-                <g class="finding-pulse">
-                  <rect x="284" y="28" width="124" height="20" rx="6" fill="rgba(16,185,129,0.24)" stroke="#10b981" stroke-width="1.5"/>
-                  <text x="346" y="41" font-size="8.5" font-weight="800" fill="#6ee7b7" text-anchor="middle" id="sceneBadgeText">現場環境・外傷情報</text>
-                </g>
-              </g>
-            </svg>
+        <div class="hybrid-monitor" id="hybridMonitor">
+          <div class="layer-head">
+            <div class="row">
+              <span class="badge" id="monitorStateBadge">ハイブリッド体位モニター</span>
+              <span class="muted" id="postureNoteText">仰臥位（基準）</span>
+            </div>
+            <div class="posture-switch" id="postureSwitch">
+              <button class="posture-btn active" data-posture="supine">仰臥位</button>
+              <button class="posture-btn" data-posture="sitting">起座位</button>
+              <button class="posture-btn" data-posture="lateral">側臥位</button>
+              <button class="posture-btn" data-posture="shock">ショック体位</button>
+            </div>
           </div>
-          <div class="scene-status">
-            <div class="status-line">
-              <span class="muted">呼吸周期（RR連動）</span>
-              <strong id="svgRrInfo">-- /min</strong>
+
+          <div class="visual-stage">
+            <div class="asset-frame" id="assetFrame">
+              <div class="asset-tag fallback" id="assetTag">SVGフォールバック（画像未設定）</div>
+              <img id="postureImg" alt="体位イラスト差し込み枠" class="hidden" />
+              <svg id="fallbackSvg" viewBox="0 0 380 158" xmlns="http://www.w3.org/2000/svg" aria-label="フォールバック体位SVG">
+                <line x1="28" y1="126" x2="352" y2="126" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+                <line x1="72" y1="126" x2="64" y2="148" stroke="#334155" stroke-width="3.5"/>
+                <line x1="308" y1="126" x2="316" y2="148" stroke="#334155" stroke-width="3.5"/>
+                <g id="svgBody" class="svg-body">
+                  <circle cx="96" cy="84" r="15" fill="#d6ad92" stroke="#94a3b8" stroke-width="1.6"/>
+                  <rect x="114" y="75" width="96" height="28" rx="13" fill="#d6ad92" stroke="#94a3b8" stroke-width="1.6"/>
+                  <g id="svgChestBreath" class="chest-breath">
+                    <ellipse cx="152" cy="89" rx="22" ry="10" fill="rgba(34,211,238,0.28)" stroke="#22d3ee" stroke-width="1.4"/>
+                  </g>
+                  <rect x="208" y="81" width="118" height="15" rx="7" fill="#334155" stroke="#94a3b8" stroke-width="1.4"/>
+                  <path id="svgCollar" d="M109,75 L122,75 L124,103 L109,102 Z" fill="rgba(245,158,11,0.8)" stroke="#fef08a" stroke-width="1.2" class="hidden"/>
+                  <path id="svgO2" d="M81,82 L64,89 L81,96 Z" fill="rgba(34,211,238,0.45)" stroke="#22d3ee" stroke-width="1.5" class="hidden"/>
+                  <circle id="svgEcg" cx="152" cy="89" r="3.5" fill="#10b981" class="hidden"/>
+                </g>
+              </svg>
             </div>
-            <div class="status-line">
-              <span class="muted">意識・顔貌（JCS）</span>
-              <strong id="svgJcsInfo">--</strong>
+
+            <div class="layer-grid" style="grid-template-columns: repeat(2, minmax(0,1fr));">
+              <div class="layer-card"><div class="k">呼吸周期（RR連動）</div><div class="v" id="layerRrInfo">-- /min</div></div>
+              <div class="layer-card"><div class="k">意識・反応（JCS）</div><div class="v" id="layerJcsInfo">--</div></div>
+              <div class="layer-card"><div class="k">処置レイヤー</div><div class="v" id="layerTxInfo">未実施</div></div>
+              <div class="layer-card"><div class="k">画像ソース状態</div><div class="v" id="layerImgStatus">SVG自動</div></div>
             </div>
-            <div class="status-line">
-              <span class="muted">処置レイヤー</span>
-              <strong id="svgTxInfo">未実施</strong>
-            </div>
-            <div class="status-line" style="flex-direction:column; align-items:flex-start;">
-              <span class="muted">開示済み所見・局所描画</span>
-              <div class="status-chips" id="svgFindingChips">
-                <span class="chip">観察確定前（非表示）</span>
-              </div>
-            </div>
+          </div>
+
+          <div class="status-chips" id="layerFindingChips">
+            <span class="chip">観察確定前（所見非表示）</span>
           </div>
         </div>
 
@@ -531,8 +420,69 @@
     <section id="viewInstructor" class="hidden">
       <div class="card">
         <div class="row" style="justify-content:space-between; margin-bottom:10px;">
-          <h2 style="margin:0;">指導者モード：観察選択上限（全体・症例別）＆ 急変確率編集</h2>
+          <h2 style="margin:0;">指導者モード：体位画像差し込み・観察上限・急変確率編集</h2>
           <button class="btn sm" id="btnInstBack">戻る</button>
+        </div>
+
+        <div class="card" style="background:#0f1620; margin-bottom:12px;">
+          <h3 style="margin-top:0;">🖼 全体共通の体位イラスト差し込み枠</h3>
+          <div class="grid-2">
+            <div>
+              <label for="imgUrlSupine">仰臥位 画像URL / パス（全体共通）</label>
+              <input id="imgUrlSupine" class="input" placeholder="./assets/posture_supine.png" />
+            </div>
+            <div>
+              <label for="imgUrlSitting">起座位 画像URL / パス（全体共通）</label>
+              <input id="imgUrlSitting" class="input" placeholder="./assets/posture_sitting.png" />
+            </div>
+            <div>
+              <label for="imgUrlLateral">側臥位 画像URL / パス（全体共通）</label>
+              <input id="imgUrlLateral" class="input" placeholder="./assets/posture_lateral.png" />
+            </div>
+            <div>
+              <label for="imgUrlShock">ショック体位 画像URL / パス（全体共通）</label>
+              <input id="imgUrlShock" class="input" placeholder="./assets/posture_shock.png" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn primary sm" id="btnSavePostureImgs">全体共通画像を保存</button>
+            <button class="btn sm" id="btnClearPostureImgs">全体共通画像をクリア</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <label for="instCaseSelect">対象症例（c01〜c20＋カスタム：下の個別画像・観察上限・急変確率が連動）</label>
+          <select id="instCaseSelect"></select>
+        </div>
+
+        <div class="card" style="background:#0f1620; margin-bottom:12px;">
+          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+            <h3 style="margin:0;">🎯 症例ID別 体位画像上書き（<span id="caseImgTargetLabel">c01</span>）</h3>
+            <span class="badge green" id="caseImgOverrideBadge">上書きなし</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="caseImgSupine">仰臥位 上書きURL / パス</label>
+              <input id="caseImgSupine" class="input" placeholder="未入力なら全体共通を使用" />
+            </div>
+            <div>
+              <label for="caseImgSitting">起座位 上書きURL / パス</label>
+              <input id="caseImgSitting" class="input" placeholder="未入力なら全体共通を使用" />
+            </div>
+            <div>
+              <label for="caseImgLateral">側臥位 上書きURL / パス</label>
+              <input id="caseImgLateral" class="input" placeholder="未入力なら全体共通を使用" />
+            </div>
+            <div>
+              <label for="caseImgShock">ショック体位 上書きURL / パス</label>
+              <input id="caseImgShock" class="input" placeholder="未入力なら全体共通を使用" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn primary sm" id="btnSaveCasePostureImgs">この症例の上書きを保存</button>
+            <button class="btn sm" id="btnResetCasePostureImgs">この症例の上書きを解除</button>
+            <button class="btn danger sm" id="btnResetAllCasePostureImgs">全症例の上書きを初期化</button>
+          </div>
         </div>
 
         <div class="card" style="background:#0f1620; margin-bottom:12px;">
@@ -561,11 +511,6 @@
             <button class="btn sm" id="btnResetCaseObsMax">この症例の個別上限を解除</button>
             <button class="btn danger sm" id="btnResetAllObsMax">全上限設定を初期化</button>
           </div>
-        </div>
-
-        <div style="margin-bottom:10px;">
-          <label for="instCaseSelect">対象症例（c01〜c20＋カスタム）</label>
-          <select id="instCaseSelect"></select>
         </div>
 
         <div class="row" style="margin-bottom:10px;">
@@ -647,11 +592,13 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const STORAGE_HISTORY = "ems_hud_history_v9";
-    const STORAGE_CUSTOM = "ems_hud_custom_cases_v9";
-    const STORAGE_RISK_OVERRIDES = "ems_hud_risk_overrides_v9";
-    const STORAGE_OBS_GLOBAL_MAX = "ems_hud_obs_global_max_v9";
-    const STORAGE_OBS_CASE_MAX = "ems_hud_obs_case_max_v9";
+    const STORAGE_HISTORY = "ems_hud_history_v11";
+    const STORAGE_CUSTOM = "ems_hud_custom_cases_v11";
+    const STORAGE_RISK_OVERRIDES = "ems_hud_risk_overrides_v11";
+    const STORAGE_OBS_GLOBAL_MAX = "ems_hud_obs_global_max_v11";
+    const STORAGE_OBS_CASE_MAX = "ems_hud_obs_case_max_v11";
+    const STORAGE_POSTURE_IMGS = "ems_hud_posture_imgs_v11";
+    const STORAGE_CASE_POSTURE_IMGS = "ems_hud_case_posture_imgs_v11";
 
     const OBS_DEFS = [
       { key: "neuro", label: "瞳孔・神経所見" },
@@ -661,40 +608,16 @@
       { key: "scene", label: "現場環境・資機材" }
     ];
 
-    /* 体位別の所見レイヤー座標追従テーブル（衝突回避込み） */
-    const POSTURE_OFFSETS = {
-      supine: {
-        neuro:   { x: 0,   y: 0 },
-        chest:   { x: 0,   y: 0 },
-        bp_diff: { x: 0,   y: 0 },
-        glucose: { x: 0,   y: 0 },
-        scene:   { x: 0,   y: 0 }
-      },
-      sitting: {
-        neuro:   { x: 4,   y: -12 },
-        chest:   { x: -16, y: 12 },
-        bp_diff: { x: -12, y: -14 },
-        glucose: { x: 4,   y: -8 },
-        scene:   { x: -8,  y: 4 }
-      },
-      lateral: {
-        neuro:   { x: 0,   y: 8 },
-        chest:   { x: 0,   y: 12 },
-        bp_diff: { x: 0,   y: -8 },
-        glucose: { x: 0,   y: -8 },
-        scene:   { x: 0,   y: 12 }
-      },
-      shock: {
-        neuro:   { x: 4,   y: 4 },
-        chest:   { x: 4,   y: 4 },
-        bp_diff: { x: 10,  y: -12 },
-        glucose: { x: 0,   y: 2 },
-        scene:   { x: 0,   y: 0 }
-      }
+    const POSTURE_META = {
+      supine:  { label: "仰臥位", note: "基準体位（全脊柱固定・初期評価）" },
+      sitting: { label: "起座位", note: "前負荷軽減・呼吸苦緩和（肺水腫・喘息）" },
+      lateral: { label: "側臥位", note: "誤嚥防止・子宮左方移動（妊婦は左）" },
+      shock:   { label: "ショック体位", note: "下肢挙上・静脈還流補助" }
     };
 
     const DEFAULT_RISK_CONFIG = { baseSuddenProb: 0.15, timeRatePerMin: 0.15, obsRatePerCount: 0.06, maxProb: 0.85 };
 
+    /* 20症例（c01〜c20） */
     const BASE_CASES = [
       { id: "c01", category: "内因性", title: "急性冠症候群（ACS）", level: "中級", dispatch: "62歳男性。自宅居間で突然の胸痛と冷汗。", vitals: { hr: 112, sbp: 88, dbp: 54, spo2: 91, rr: 24, jcs: "1", bt: 36.4 }, relevantObs: ["bp_diff", "chest", "scene"], riskConfig: { baseSuddenProb: 0.15, timeRatePerMin: 0.15, obsRatePerCount: 0.06, maxProb: 0.85 }, requiredChecks: ["酸素投与", "12誘導心電図", "静脈路・バイタル再評価", "PCI対応病院選定"], suddenEvent: { text: "【急変発生】VT/VFへ移行！", wave: "vtvf", delta: { spo2: -22, jcs: "300" } }, observations: { neuro: "JCS 1、瞳孔正円同大。", bp_diff: "左右差なし（88/54 vs 86/52）。", glucose: "血糖 124 mg/dL。", chest: "II/III/aVFでST上昇疑い。", scene: "ニトロ空き瓶あり。" }, steps: [
         { prompt: "初期対応として最も優先すべきは？", context: "冷汗著明、前胸部圧迫感。", stepObs: ["chest", "bp_diff"], options: [{ text: "酸素投与（高流量）と安静臥床を実施", score: 35, ok: true, check: "酸素投与", note: "低酸素・ショック徴候への早期対応。", delta: { spo2: 5, hr: -5 } }, { text: "歩いて救急車まで誘導する", score: -20, ok: false, note: "心筋酸素消費が増大。", delta: { sbp: -12, hr: 16 } }, { text: "問診のみで10分待機", score: -10, ok: false, note: "処置と並行が必要。", delta: { spo2: -2 } }] },
@@ -800,36 +723,34 @@
 
     const $ = (id) => document.getElementById(id);
 
-    function showToast(msg) {
-      const t = $("toast"); t.textContent = msg; t.classList.add("show");
-      setTimeout(() => t.classList.remove("show"), 2200);
-    }
-    function shuffleArray(arr) {
-      const copy = [...arr];
-      for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; }
-      return copy;
-    }
+    function showToast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2200); }
+    function shuffleArray(arr) { const copy = [...arr]; for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; }
     function normalizeCheck(label) { return String(label || "").trim().replace(/\s+/g, "").replace(/[／/・]/g, "").toLowerCase(); }
-    function isCheckDone(requiredLabel, checksDoneSet) {
-      const target = normalizeCheck(requiredLabel);
-      for (const done of checksDoneSet) { const d = normalizeCheck(done); if (d === target || d.includes(target) || target.includes(d)) return true; }
-      return false;
-    }
+    function isCheckDone(requiredLabel, checksDoneSet) { const target = normalizeCheck(requiredLabel); for (const done of checksDoneSet) { const d = normalizeCheck(done); if (d === target || d.includes(target) || target.includes(d)) return true; } return false; }
 
     function getGlobalObsMax() { const v = Number(localStorage.getItem(STORAGE_OBS_GLOBAL_MAX) || "2"); return [1, 2, 3].includes(v) ? v : 2; }
     function setGlobalObsMax(v) { localStorage.setItem(STORAGE_OBS_GLOBAL_MAX, String([1, 2, 3].includes(Number(v)) ? Number(v) : 2)); }
     function loadCaseObsMaxMap() { try { return JSON.parse(localStorage.getItem(STORAGE_OBS_CASE_MAX) || "{}"); } catch { return {}; } }
     function saveCaseObsMaxMap(obj) { localStorage.setItem(STORAGE_OBS_CASE_MAX, JSON.stringify(obj)); }
-    function getObsMaxInfo(caseObj) {
-      const map = loadCaseObsMaxMap(); const raw = caseObj ? map[caseObj.id] : undefined;
-      if ([1, 2, 3].includes(Number(raw))) return { max: Number(raw), source: "症例別設定" };
-      return { max: getGlobalObsMax(), source: "全体設定" };
-    }
+    function getObsMaxInfo(caseObj) { const map = loadCaseObsMaxMap(); const raw = caseObj ? map[caseObj.id] : undefined; if ([1, 2, 3].includes(Number(raw))) return { max: Number(raw), source: "症例別設定" }; return { max: getGlobalObsMax(), source: "全体設定" }; }
     function loadOverrides() { try { return JSON.parse(localStorage.getItem(STORAGE_RISK_OVERRIDES) || "{}"); } catch { return {}; } }
     function saveOverrides(obj) { localStorage.setItem(STORAGE_RISK_OVERRIDES, JSON.stringify(obj)); }
     function getCustomCases() { try { const a = JSON.parse(localStorage.getItem(STORAGE_CUSTOM) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } }
     function getAllCases() { return [...BASE_CASES, ...getCustomCases()]; }
     function getRiskConfig(c) { const overrides = loadOverrides(); return { ...DEFAULT_RISK_CONFIG, ...(c.riskConfig || {}), ...(overrides[c.id] || {}) }; }
+    function loadPostureImgs() { try { return JSON.parse(localStorage.getItem(STORAGE_POSTURE_IMGS) || "{}"); } catch { return {}; } }
+    function savePostureImgs(obj) { localStorage.setItem(STORAGE_POSTURE_IMGS, JSON.stringify(obj)); }
+    function loadCasePostureImgsMap() { try { return JSON.parse(localStorage.getItem(STORAGE_CASE_POSTURE_IMGS) || "{}"); } catch { return {}; } }
+    function saveCasePostureImgsMap(obj) { localStorage.setItem(STORAGE_CASE_POSTURE_IMGS, JSON.stringify(obj)); }
+
+    function resolvePostureAsset(caseId, posture) {
+      const caseMap = loadCasePostureImgsMap();
+      const caseUrl = (caseMap[caseId] && caseMap[caseId][posture] || "").trim();
+      if (caseUrl) return { url: caseUrl, source: "case" };
+      const globalUrl = (loadPostureImgs()[posture] || "").trim();
+      if (globalUrl) return { url: globalUrl, source: "global" };
+      return { url: "", source: "none" };
+    }
 
     let state = {
       mode: "normal", cat: "all", search: "",
@@ -844,121 +765,109 @@
       lastResult: null, prevView: "viewHome"
     };
 
-    /* 体位追従＋衝突回避付きSVG更新 */
-    function applyFindingOffsets(postureKey, showChest, showScene) {
-      const base = POSTURE_OFFSETS[postureKey] || POSTURE_OFFSETS.supine;
-      const chestShiftX = (showChest && showScene && postureKey === "supine") ? -14 : 0;
-      const map = {
-        layerFindingNeuro:   { x: base.neuro.x, y: Math.max(-24, base.neuro.y) },
-        layerFindingChest:   { x: base.chest.x + chestShiftX, y: base.chest.y },
-        layerFindingBp:      { x: base.bp_diff.x, y: base.bp_diff.y },
-        layerFindingGlucose: { x: base.glucose.x, y: base.glucose.y },
-        layerFindingScene:   { x: base.scene.x, y: Math.max(-18, base.scene.y) }
+    function syncPostureAsset() {
+      const caseId = state.activeCase ? state.activeCase.id : "";
+      const resolved = resolvePostureAsset(caseId, state.posture);
+      const imgEl = $("postureImg");
+      const svgEl = $("fallbackSvg");
+      const tagEl = $("assetTag");
+
+      if (!resolved.url) {
+        imgEl.classList.add("hidden");
+        svgEl.classList.remove("hidden");
+        tagEl.textContent = "SVGフォールバック（画像未設定）";
+        tagEl.className = "asset-tag fallback";
+        $("layerImgStatus").textContent = "SVG自動";
+        return;
+      }
+
+      imgEl.onload = () => {
+        imgEl.classList.remove("hidden");
+        svgEl.classList.add("hidden");
+        if (resolved.source === "case") {
+          tagEl.textContent = `症例別上書き(${caseId}): ${state.posture}`;
+          tagEl.className = "asset-tag override";
+          $("layerImgStatus").textContent = "症例別画像";
+        } else {
+          tagEl.textContent = `全体共通: ${state.posture}`;
+          tagEl.className = "asset-tag";
+          $("layerImgStatus").textContent = "共通画像";
+        }
       };
-      Object.entries(map).forEach(([id, pt]) => {
-        const el = $(id);
-        if (el) el.setAttribute("transform", `translate(${pt.x}, ${pt.y})`);
-      });
+      imgEl.onerror = () => {
+        if (resolved.source === "case") {
+          const fallbackGlobal = (loadPostureImgs()[state.posture] || "").trim();
+          if (fallbackGlobal && fallbackGlobal !== resolved.url) {
+            imgEl.onerror = () => {
+              imgEl.classList.add("hidden");
+              svgEl.classList.remove("hidden");
+              tagEl.textContent = "SVGフォールバック（読込エラー）";
+              tagEl.className = "asset-tag fallback";
+              $("layerImgStatus").textContent = "SVG退避";
+            };
+            imgEl.src = fallbackGlobal;
+            return;
+          }
+        }
+        imgEl.classList.add("hidden");
+        svgEl.classList.remove("hidden");
+        tagEl.textContent = "SVGフォールバック（読込エラー）";
+        tagEl.className = "asset-tag fallback";
+        $("layerImgStatus").textContent = "SVG退避";
+      };
+      imgEl.src = resolved.url;
     }
 
-    function updateSceneMonitor() {
+    function updateHybridMonitor() {
       const v = state.vitals;
-      const bodyGroup = $("bodyGroup");
-      const backrest = $("backrestGroup");
-      const chest = $("chestBreath");
-      const svgWrap = $("sceneSvgWrap");
-      const caseId = state.activeCase ? state.activeCase.id : "";
       if (!v) return;
-
       const rr = Math.max(0, Number(v.rr || 0));
       if (rr <= 0) {
-        chest.classList.add("stopped");
-        $("svgRrInfo").textContent = "無呼吸 / 0 /min";
+        $("svgChestBreath").classList.add("stopped");
+        $("layerRrInfo").textContent = "無呼吸 / 0 /min";
       } else {
-        chest.classList.remove("stopped");
-        const dur = Math.max(1.1, Math.min(8.5, 60 / rr));
-        document.documentElement.style.setProperty("--rr-dur", `${dur.toFixed(2)}s`);
-        $("svgRrInfo").textContent = `${rr} /min（周期 ${dur.toFixed(1)}s）`;
+        $("svgChestBreath").classList.remove("stopped");
+        document.documentElement.style.setProperty("--rr-dur", `${Math.max(1.1, Math.min(8.5, 60 / rr)).toFixed(2)}s`);
+        $("layerRrInfo").textContent = `${rr} /min（周期 ${(60 / rr).toFixed(1)}s）`;
       }
 
       const jcsStr = String(v.jcs || "1");
       const isComa = ["100", "200", "300"].includes(jcsStr);
       const isDrowsy = ["10", "20", "30"].includes(jcsStr);
-      $("eyeDot").classList.toggle("hidden", isComa || isDrowsy);
-      $("eyeLine").setAttribute("y1", isComa ? "104" : "102");
-      $("eyeLine").setAttribute("y2", isComa ? "104" : "102");
-      $("mouthLine").setAttribute("d", isComa ? "M93,113 L103,113" : isDrowsy ? "M94,113 Q98,111 102,113" : "M93,112 Q98,114 103,112");
-      $("svgJcsInfo").textContent = isComa ? `JCS ${jcsStr}（閉眼・反応低下）` : isDrowsy ? `JCS ${jcsStr}（傾眠・刺激反応）` : `JCS ${jcsStr}（覚醒）`;
+      $("layerJcsInfo").textContent = isComa ? `JCS ${jcsStr}（反応低下）` : isDrowsy ? `JCS ${jcsStr}（傾眠）` : `JCS ${jcsStr}（覚醒）`;
 
-      const hypoxic = Number(v.spo2 || 100) < 90 || Boolean(state.suddenWaveMode);
-      $("skinStop1").setAttribute("stop-color", hypoxic ? "#b899a8" : "#e2b89b");
-      $("skinStop2").setAttribute("stop-color", hypoxic ? "#8c7288" : "#c49478");
-
-      bodyGroup.className = "body-group";
-      backrest.className = "backrest-group";
-      let postureLabel = "仰臥位";
-      if (state.posture === "sitting") { bodyGroup.classList.add("posture-sitting"); backrest.classList.add("sitting"); postureLabel = "起座位／座位"; }
-      else if (state.posture === "lateral") { bodyGroup.classList.add("posture-lateral"); postureLabel = "側臥位"; }
-      else if (state.posture === "shock") { bodyGroup.classList.add("posture-shock"); postureLabel = "下肢挙上（ショック体位）"; }
-      $("svgPostureBadge").textContent = `体位: ${postureLabel}`;
-
-      $("layerPregnancy").classList.toggle("hidden", caseId !== "c20");
-      $("layerO2").classList.toggle("hidden", !state.hasO2);
-      $("layerCollar").classList.toggle("hidden", !state.hasCollar);
-      $("layerEcgPads").classList.toggle("hidden", !state.hasEcgPads);
       const txs = [];
-      if (state.hasO2) txs.push("酸素マスク");
-      if (state.hasCollar) txs.push("頸椎カラー");
-      if (state.hasEcgPads) txs.push("ECG電極");
-      $("svgTxInfo").textContent = txs.length ? txs.join(" / ") : "未実施";
+      if (state.hasO2) txs.push("酸素投与");
+      if (state.hasCollar) txs.push("頸椎保護");
+      if (state.hasEcgPads) txs.push("ECG監視");
+      $("layerTxInfo").textContent = txs.length ? txs.join("・") : "未実施";
+
+      const pMeta = POSTURE_META[state.posture] || POSTURE_META.supine;
+      $("postureNoteText").textContent = `${pMeta.label} — ${pMeta.note}`;
+      document.querySelectorAll("#postureSwitch .posture-btn").forEach(btn => btn.classList.toggle("active", btn.dataset.posture === state.posture));
+
+      $("svgBody").className = "svg-body " + (state.posture !== "supine" ? state.posture : "");
+      $("svgO2").classList.toggle("hidden", !state.hasO2);
+      $("svgCollar").classList.toggle("hidden", !state.hasCollar);
+      $("svgEcg").classList.toggle("hidden", !state.hasEcgPads);
+      syncPostureAsset();
 
       const hasAlarm = Boolean(state.suddenWaveMode);
-      svgWrap.classList.toggle("alarm", hasAlarm);
-      $("layerAlarmGlow").classList.toggle("hidden", !hasAlarm);
-      $("svgSceneLabel").textContent = hasAlarm ? "⚠ 急変アラート" : `体位追従モニター（${state.activeCase ? state.activeCase.category : ""}）`;
+      $("hybridMonitor").classList.toggle("alarm", hasAlarm);
+      $("monitorStateBadge").textContent = hasAlarm ? "⚠ 急変アラート" : `ハイブリッド体位モニター（${state.activeCase ? state.activeCase.category : ""}）`;
 
-      const showNeuro = state.obsConfirmed && state.selectedObs.has("neuro");
-      const showChest = state.obsConfirmed && state.selectedObs.has("chest");
-      const showBp = state.obsConfirmed && state.selectedObs.has("bp_diff");
-      const showGlu = state.obsConfirmed && state.selectedObs.has("glucose");
-      const showScene = state.obsConfirmed && state.selectedObs.has("scene");
-
-      $("layerFindingNeuro").classList.toggle("hidden", !showNeuro);
-      $("layerFindingChest").classList.toggle("hidden", !showChest);
-      $("layerFindingBp").classList.toggle("hidden", !showBp);
-      $("layerFindingGlucose").classList.toggle("hidden", !showGlu);
-      $("layerFindingScene").classList.toggle("hidden", !showScene);
-
-      applyFindingOffsets(state.posture, showChest, showScene);
-
-      const showAnisocoria = showNeuro && caseId === "c12";
-      const showBurn = state.obsConfirmed && (showChest || showScene) && caseId === "c13";
-      const showBleedLeg = state.obsConfirmed && (showScene || showBp) && caseId === "c14";
-      const showBleedOb = state.obsConfirmed && (showScene || showBp) && caseId === "c20";
-
-      $("layerAnisocoria").classList.toggle("hidden", !showAnisocoria);
-      $("layerBurn").classList.toggle("hidden", !showBurn);
-      $("layerBleedLeg").classList.toggle("hidden", !showBleedLeg);
-      $("layerBleedOb").classList.toggle("hidden", !showBleedOb);
-
-      $("neuroBadgeText").textContent = showAnisocoria ? "瞳孔不同(R>L)" : "神経・瞳孔";
-      $("chestBadgeText").textContent = showBurn ? "熱傷・気道所見" : "肺野・呼吸音";
-      $("sceneBadgeText").textContent = showBleedLeg ? "大腿開放出血" : showBleedOb ? "性器/下腹出血" : "現場環境・外傷情報";
-
-      const chipsEl = $("svgFindingChips");
+      const chipsEl = $("layerFindingChips");
       if (!state.obsConfirmed) {
-        chipsEl.innerHTML = `<span class="chip">観察確定前（非表示）</span>`;
+        chipsEl.innerHTML = `<span class="chip">観察確定前（所見非表示）</span>`;
       } else {
         const expected = (state.activeCase.steps[state.stepIdx] && state.activeCase.steps[state.stepIdx].stepObs) || state.activeCase.relevantObs || [];
         const labelOf = (k) => (OBS_DEFS.find(d => d.key === k) || { label: k }).label;
-        const chips = Array.from(state.selectedObs).map(k => {
-          const isExp = expected.includes(k);
-          return `<span class="chip ${isExp ? "ok" : "warn"}">${labelOf(k)}</span>`;
-        });
-        if (showAnisocoria) chips.push(`<span class="chip crit">瞳孔不同</span>`);
-        if (showBurn) chips.push(`<span class="chip crit">熱傷範囲(顔面/体幹)</span>`);
-        if (showBleedLeg) chips.push(`<span class="chip crit">大腿出血</span>`);
-        if (showBleedOb) chips.push(`<span class="chip crit">産科出血</span>`);
+        const chips = Array.from(state.selectedObs).map(k => `<span class="chip ${expected.includes(k) ? "ok" : "warn"}">${labelOf(k)}</span>`);
+        const caseId = state.activeCase.id;
+        if (state.selectedObs.has("neuro") && caseId === "c12") chips.push(`<span class="chip crit">瞳孔不同</span>`);
+        if ((state.selectedObs.has("chest") || state.selectedObs.has("scene")) && caseId === "c13") chips.push(`<span class="chip crit">気道熱傷・熱傷範囲</span>`);
+        if ((state.selectedObs.has("scene") || state.selectedObs.has("bp_diff")) && caseId === "c14") chips.push(`<span class="chip crit">大腿開放出血</span>`);
+        if ((state.selectedObs.has("scene") || state.selectedObs.has("bp_diff")) && caseId === "c20") chips.push(`<span class="chip crit">産科出血・板状硬</span>`);
         chipsEl.innerHTML = chips.join("") || `<span class="chip">選択なし</span>`;
       }
     }
@@ -971,14 +880,12 @@
       if (t.includes("酸素") || t.includes("補助換気")) state.hasO2 = true;
       if (t.includes("頸椎保護")) state.hasCollar = true;
       if (t.includes("心電図")) state.hasEcgPads = true;
-      updateSceneMonitor();
+      updateHybridMonitor();
     }
 
-    /* ECG Canvas エンジン */
-    const ecgCanvas = $("ecgCanvas");
-    const ecgCtx = ecgCanvas.getContext("2d");
+    /* ECG Canvas */
+    const ecgCanvas = $("ecgCanvas"); const ecgCtx = ecgCanvas.getContext("2d");
     let ecgRaf = null, ecgX = 0, ecgPrevY = 23, ecgPhase = 0;
-
     function sampleEcg(phase, hr, mode) {
       if (mode === "vtvf") return Math.sin(phase * 15) * 11 + Math.cos(phase * 23) * 6;
       if (mode === "arrest") return Math.sin(phase * 2.2) * 1.4;
@@ -992,91 +899,39 @@
       if (mode === "hypoxia" && hr > 110) y += Math.sin(phase * 6) * 2.5;
       return y;
     }
-
     function startEcgLoop() {
-      stopEcgLoop();
-      ecgX = 0; ecgPrevY = ecgCanvas.height / 2; ecgPhase = 0;
+      stopEcgLoop(); ecgX = 0; ecgPrevY = ecgCanvas.height / 2; ecgPhase = 0;
       ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height);
-
       const step = () => {
         if (!state.vitals) return;
         const hr = Math.max(20, Math.min(180, Number(state.vitals.hr || 70)));
-        let mode = state.suddenWaveMode;
-        if (!mode) {
-          if (hr <= 45) mode = "arrest";
-          else if (state.vitals.sbp < 85) mode = "shock";
-          else if (state.vitals.spo2 < 90) mode = "hypoxia";
-          else mode = "normal";
-        }
+        let mode = state.suddenWaveMode || (hr <= 45 ? "arrest" : state.vitals.sbp < 85 ? "shock" : state.vitals.spo2 < 90 ? "hypoxia" : "normal");
         const isAlarm = mode === "vtvf" || mode === "arrest" || Boolean(state.suddenWaveMode);
         $("ecgBox").classList.toggle("alarm", isAlarm);
-        $("ecgLabel").textContent =
-          mode === "vtvf" ? "ECG VT/VF ALERT" :
-          mode === "arrest" ? "ECG BRADY/PAUSE" :
-          mode === "shock" ? "ECG SHOCK" :
-          mode === "hypoxia" ? "ECG HYPOXIA" : `ECG ${hr} bpm`;
-
+        $("ecgLabel").textContent = mode === "vtvf" ? "ECG VT/VF ALERT" : mode === "arrest" ? "ECG BRADY/PAUSE" : mode === "shock" ? "ECG SHOCK" : mode === "hypoxia" ? "ECG HYPOXIA" : `ECG ${hr} bpm`;
         const speedPx = mode === "arrest" ? 1.1 : Math.max(1.2, (hr / 60) * 1.45);
-        const dt = speedPx / 75;
-        ecgPhase = (ecgPhase + dt / (60 / hr)) % 100;
-
+        ecgPhase = (ecgPhase + (speedPx / 75) / (60 / hr)) % 100;
         ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(ecgX, 0, speedPx + 7, ecgCanvas.height);
-        const midY = ecgCanvas.height / 2;
-        const y = midY + sampleEcg(ecgPhase, hr, mode);
-
-        ecgCtx.strokeStyle = isAlarm ? "#ef4444" : "#10b981";
-        ecgCtx.lineWidth = 1.8;
+        const midY = ecgCanvas.height / 2, y = midY + sampleEcg(ecgPhase, hr, mode);
+        ecgCtx.strokeStyle = isAlarm ? "#ef4444" : "#10b981"; ecgCtx.lineWidth = 1.8;
         ecgCtx.beginPath(); ecgCtx.moveTo(ecgX, ecgPrevY); ecgCtx.lineTo(ecgX + speedPx, y); ecgCtx.stroke();
-
-        ecgPrevY = y; ecgX += speedPx;
-        if (ecgX >= ecgCanvas.width) { ecgX = 0; ecgPrevY = midY; }
+        ecgPrevY = y; ecgX += speedPx; if (ecgX >= ecgCanvas.width) { ecgX = 0; ecgPrevY = midY; }
         ecgRaf = requestAnimationFrame(step);
       };
       ecgRaf = requestAnimationFrame(step);
     }
-
-    function stopEcgLoop() {
-      if (ecgRaf) { cancelAnimationFrame(ecgRaf); ecgRaf = null; }
-      $("ecgBox").classList.remove("alarm"); $("ecgLabel").textContent = "ECG STANDBY";
-      ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height);
-    }
-
-    function triggerSurgeEffect() {
-      const hud = $("hud"); hud.classList.remove("surge"); void hud.offsetWidth; hud.classList.add("surge");
-      setTimeout(() => hud.classList.remove("surge"), 1400);
-    }
-
-    function showView(name) {
-      ["viewHome", "viewMission", "viewResult", "viewHistory", "viewInstructor"].forEach(v => $(v).classList.add("hidden"));
-      $(name).classList.remove("hidden"); $("btnAbort").classList.toggle("hidden", name !== "viewMission");
-      if (name !== "viewMission") stopEcgLoop();
-    }
-
+    function stopEcgLoop() { if (ecgRaf) { cancelAnimationFrame(ecgRaf); ecgRaf = null; } $("ecgBox").classList.remove("alarm"); $("ecgLabel").textContent = "ECG STANDBY"; ecgCtx.fillStyle = "#070b10"; ecgCtx.fillRect(0, 0, ecgCanvas.width, ecgCanvas.height); }
+    function triggerSurgeEffect() { const hud = $("hud"); hud.classList.remove("surge"); void hud.offsetWidth; hud.classList.add("surge"); setTimeout(() => hud.classList.remove("surge"), 1400); }
+    function showView(name) { ["viewHome", "viewMission", "viewResult", "viewHistory", "viewInstructor"].forEach(v => $(v).classList.add("hidden")); $(name).classList.remove("hidden"); $("btnAbort").classList.toggle("hidden", name !== "viewMission"); if (name !== "viewMission") stopEcgLoop(); }
     function fmtTime(sec) { return `${String(Math.floor(Math.max(0, sec) / 60)).padStart(2, "0")}:${String(Math.floor(Math.max(0, sec) % 60)).padStart(2, "0")}`; }
     function calcTimePenalty(sec) { return sec <= 15 ? 0 : Math.min(30, Math.floor((sec - 15) / 10)); }
-    function calcSuddenProb() {
-      const c = state.activeCase; if (!c) return 0;
-      const cfg = getRiskConfig(c); const obsLoad = state.unneededObsTotal + state.missedObsTotal;
-      return Math.min(cfg.maxProb, Math.max(0, cfg.baseSuddenProb + (state.elapsedSec / 60) * cfg.timeRatePerMin + obsLoad * cfg.obsRatePerCount));
-    }
-    function updateHudRisk() {
-      const p = Math.round(calcSuddenProb() * 100);
-      $("riskBadge").textContent = `急変リスク: ${p}%`;
-      $("riskBadge").className = "badge " + (p >= 60 ? "red" : p >= 35 ? "amber" : "green");
-      state.timePenalty = calcTimePenalty(state.elapsedSec);
-      $("obsStats").textContent = `不要観察: ${state.unneededObsTotal} / 未選択: ${state.missedObsTotal} / 観察減点: -${state.obsPenalty}点`;
-    }
+    function calcSuddenProb() { const c = state.activeCase; if (!c) return 0; const cfg = getRiskConfig(c); const obsLoad = state.unneededObsTotal + state.missedObsTotal; return Math.min(cfg.maxProb, Math.max(0, cfg.baseSuddenProb + (state.elapsedSec / 60) * cfg.timeRatePerMin + obsLoad * cfg.obsRatePerCount)); }
+    function updateHudRisk() { const p = Math.round(calcSuddenProb() * 100); $("riskBadge").textContent = `急変リスク: ${p}%`; $("riskBadge").className = "badge " + (p >= 60 ? "red" : p >= 35 ? "amber" : "green"); state.timePenalty = calcTimePenalty(state.elapsedSec); $("obsStats").textContent = `不要観察: ${state.unneededObsTotal} / 未選択: ${state.missedObsTotal} / 観察減点: -${state.obsPenalty}点`; }
 
     function updateVitalsUI(v) {
-      if (!v) {
-        ["hr","bp","spo2","rr","jcs","bt"].forEach(k => { $(`v-${k}`).className = "vital"; $(`v-${k}`).querySelector(".vital-val").textContent = k === "bp" ? "--/--" : "--"; });
-        $("hud").classList.remove("critical"); $("hudAlertBadge").classList.add("hidden"); $("beacon").className = "beacon"; return;
-      }
+      if (!v) { ["hr","bp","spo2","rr","jcs","bt"].forEach(k => { $(`v-${k}`).className = "vital"; $(`v-${k}`).querySelector(".vital-val").textContent = k === "bp" ? "--/--" : "--"; }); $("hud").classList.remove("critical"); $("hudAlertBadge").classList.add("hidden"); $("beacon").className = "beacon"; return; }
       let crit = false, warn = false;
-      const setV = (id, text, cls) => {
-        const el = $(`v-${id}`); el.className = "vital " + (cls || ""); el.querySelector(".vital-val").textContent = text;
-        if (cls === "crit") crit = true; if (cls === "warn") warn = true;
-      };
+      const setV = (id, text, cls) => { const el = $(`v-${id}`); el.className = "vital " + (cls || ""); el.querySelector(".vital-val").textContent = text; if (cls === "crit") crit = true; if (cls === "warn") warn = true; };
       setV("hr", v.hr, (v.hr >= 130 || v.hr <= 45) ? "crit" : (v.hr >= 110 || v.hr <= 55) ? "warn" : "");
       setV("bp", `${v.sbp}/${v.dbp}`, (v.sbp < 85 || v.sbp >= 200) ? "crit" : (v.sbp < 100 || v.sbp >= 170) ? "warn" : "");
       setV("spo2", `${v.spo2}%`, v.spo2 < 90 ? "crit" : v.spo2 < 94 ? "warn" : "");
@@ -1086,31 +941,25 @@
       $("hud").classList.toggle("critical", crit || Boolean(state.suddenWaveMode));
       $("hudAlertBadge").classList.toggle("hidden", !(crit || Boolean(state.suddenWaveMode)));
       $("beacon").className = "beacon " + ((crit || state.suddenWaveMode) ? "alarm" : warn ? "warn" : "");
-      updateSceneMonitor();
+      updateHybridMonitor();
     }
 
     function renderCaseGrid() {
-      const all = getAllCases(); const globalMax = getGlobalObsMax();
-      $("caseCount").textContent = all.length; $("homeGlobalObsMax").textContent = globalMax;
+      const all = getAllCases(); const globalMax = getGlobalObsMax(); $("caseCount").textContent = all.length; $("homeGlobalObsMax").textContent = globalMax;
+      const caseImgMap = loadCasePostureImgsMap();
       const q = state.search.trim().toLowerCase();
       const filtered = all.filter(c => (state.cat === "all" || c.category === state.cat) && (!q || (c.title + c.dispatch + c.category).toLowerCase().includes(q)));
       $("caseGrid").innerHTML = filtered.map(c => {
-        const cfg = getRiskConfig(c); const obsInfo = getObsMaxInfo(c);
-        return `<div class="case-item" onclick="startCase('${c.id}')"><div class="row"><span class="badge">${c.category}</span><span class="badge amber">${c.level || "標準"}</span></div><div class="case-title">${c.title}</div><div class="muted" style="font-size:0.8rem;">${c.dispatch}</div><div class="muted" style="font-size:0.72rem;">観察上限: ${obsInfo.max}件（${obsInfo.source === "症例別設定" ? "個別" : "全体"}） / 急変: 基礎${Math.round(cfg.baseSuddenProb*100)}%</div></div>`;
+        const cfg = getRiskConfig(c);
+        const obsInfo = getObsMaxInfo(c);
+        const hasCaseImg = Object.values(caseImgMap[c.id] || {}).some(v => String(v || "").trim());
+        return `<div class="case-item" onclick="startCase('${c.id}')"><div class="row"><span class="badge">${c.category}</span><span class="badge amber">${c.level || "標準"}</span>${hasCaseImg ? `<span class="badge green">個別画像</span>` : ""}</div><div class="case-title">${c.title}</div><div class="muted" style="font-size:0.8rem;">${c.dispatch}</div><div class="muted" style="font-size:0.72rem;">観察上限: ${obsInfo.max}件（${obsInfo.source === "症例別設定" ? "個別" : "全体"}） / 急変: 基礎${Math.round(cfg.baseSuddenProb*100)}%</div></div>`;
       }).join("") || `<div class="muted">該当する症例がありません。</div>`;
     }
 
     function startTimer() {
       clearInterval(state.timerId); state.elapsedSec = 0;
-      const tick = () => {
-        if (state.mode === "timeattack") {
-          const remain = state.timeLimit - state.elapsedSec;
-          $("timerBox").textContent = fmtTime(remain);
-          $("timerBox").className = "timer-box " + (remain <= 30 ? "danger" : remain <= 60 ? "warn" : "");
-          if (remain <= 0) { clearInterval(state.timerId); finishCase(); return; }
-        } else { $("timerBox").textContent = fmtTime(state.elapsedSec); $("timerBox").className = "timer-box"; }
-        updateHudRisk(); state.elapsedSec++;
-      };
+      const tick = () => { if (state.mode === "timeattack") { const remain = state.timeLimit - state.elapsedSec; $("timerBox").textContent = fmtTime(remain); $("timerBox").className = "timer-box " + (remain <= 30 ? "danger" : remain <= 60 ? "warn" : ""); if (remain <= 0) { clearInterval(state.timerId); finishCase(); return; } } else { $("timerBox").textContent = fmtTime(state.elapsedSec); $("timerBox").className = "timer-box"; } updateHudRisk(); state.elapsedSec++; };
       tick(); state.timerId = setInterval(tick, 1000);
     }
 
@@ -1121,78 +970,44 @@
       state.vitals = { ...c.vitals }; state.logs = []; state.refOpenedCount = 0;
       state.suddenTriggered = false; state.suddenWaveMode = null; state.pendingOption = null;
       state.posture = "supine"; state.hasO2 = false; state.hasCollar = false; state.hasEcgPads = false;
-      $("sbarMemo").value = "";
-      $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常";
-      showView("viewMission");
-      startEcgLoop();
-      startTimer();
-      renderStep();
+      $("sbarMemo").value = ""; $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常";
+      showView("viewMission"); startEcgLoop(); startTimer(); renderStep();
     }
 
-    function setStageUI(stage) {
-      $("stage1Pill").className = "stage-pill " + (stage === 1 ? "active" : "done");
-      $("stage2Pill").className = "stage-pill " + (stage === 2 ? "active" : stage === 3 ? "done" : "");
-      $("stage3Pill").className = "stage-pill " + (stage === 3 ? "active" : "");
-    }
+    function setStageUI(stage) { $("stage1Pill").className = "stage-pill " + (stage === 1 ? "active" : "done"); $("stage2Pill").className = "stage-pill " + (stage === 2 ? "active" : stage === 3 ? "done" : ""); $("stage3Pill").className = "stage-pill " + (stage === 3 ? "active" : ""); }
 
     function renderObsPhase() {
-      const c = state.activeCase; const st = c.steps[state.stepIdx];
-      const expected = st.stepObs || c.relevantObs || ["neuro", "chest"];
-      const obsInfo = getObsMaxInfo(c);
+      const c = state.activeCase; const st = c.steps[state.stepIdx]; const expected = st.stepObs || c.relevantObs || ["neuro", "chest"]; const obsInfo = getObsMaxInfo(c);
       $("obsMaxLabel").textContent = obsInfo.max; $("obsMaxSource").textContent = obsInfo.source;
-
-      $("obsGrid").innerHTML = OBS_DEFS.map(d => {
-        const isSel = state.selectedObs.has(d.key); const isExp = expected.includes(d.key);
-        let cls = !state.obsConfirmed ? (isSel ? "selected" : "") : (isSel ? (isExp ? "confirmed-ok" : "confirmed-ng") : "");
-        const prefix = !state.obsConfirmed ? (isSel ? "☑ " : "☐ ") : (isSel ? (isExp ? "✅ " : "⚠️ ") : "— ");
-        return `<button class="obs-chip ${cls}" ${state.obsConfirmed ? "disabled" : ""} onclick="toggleObs('${d.key}')">${prefix}${d.label}</button>`;
-      }).join("");
-
-      $("btnConfirmObs").disabled = state.obsConfirmed || state.selectedObs.size === 0;
-      $("btnClearObs").disabled = state.obsConfirmed || state.selectedObs.size === 0;
+      $("obsGrid").innerHTML = OBS_DEFS.map(d => { const isSel = state.selectedObs.has(d.key); const isExp = expected.includes(d.key); let cls = !state.obsConfirmed ? (isSel ? "selected" : "") : (isSel ? (isExp ? "confirmed-ok" : "confirmed-ng") : ""); const prefix = !state.obsConfirmed ? (isSel ? "☑ " : "☐ ") : (isSel ? (isExp ? "✅ " : "⚠️ ") : "— "); return `<button class="obs-chip ${cls}" ${state.obsConfirmed ? "disabled" : ""} onclick="toggleObs('${d.key}')">${prefix}${d.label}</button>`; }).join("");
+      $("btnConfirmObs").disabled = state.obsConfirmed || state.selectedObs.size === 0; $("btnClearObs").disabled = state.obsConfirmed || state.selectedObs.size === 0;
       $("actionLockNote").textContent = state.obsConfirmed ? "（観察確定済み・選択可能）" : "（先に観察を確定してください）";
       document.querySelectorAll("#mOptions .opt-card").forEach(btn => { btn.disabled = !state.obsConfirmed; });
-      updateHudRisk();
-      updateSceneMonitor();
+      updateHudRisk(); updateHybridMonitor();
     }
 
-    function toggleObs(key) {
-      if (state.obsConfirmed) return;
-      const obsInfo = getObsMaxInfo(state.activeCase);
-      if (state.selectedObs.has(key)) state.selectedObs.delete(key);
-      else { if (state.selectedObs.size >= obsInfo.max) { showToast(`この症例の観察上限は ${obsInfo.max} 件です（${obsInfo.source}）`); return; } state.selectedObs.add(key); }
-      renderObsPhase();
-    }
-
+    function toggleObs(key) { if (state.obsConfirmed) return; const obsInfo = getObsMaxInfo(state.activeCase); if (state.selectedObs.has(key)) state.selectedObs.delete(key); else { if (state.selectedObs.size >= obsInfo.max) { showToast(`この症例の観察上限は ${obsInfo.max} 件です（${obsInfo.source}）`); return; } state.selectedObs.add(key); } renderObsPhase(); }
     $("btnClearObs").onclick = () => { if (!state.obsConfirmed) { state.selectedObs.clear(); renderObsPhase(); } };
 
     $("btnConfirmObs").onclick = () => {
-      if (state.obsConfirmed || state.selectedObs.size === 0) return;
-      state.obsConfirmed = true;
+      if (state.obsConfirmed || state.selectedObs.size === 0) return; state.obsConfirmed = true;
       const c = state.activeCase; const st = c.steps[state.stepIdx]; const expected = st.stepObs || c.relevantObs || ["neuro", "chest"];
-      const unneeded = Array.from(state.selectedObs).filter(k => !expected.includes(k));
-      const missed = expected.filter(k => !state.selectedObs.has(k));
+      const unneeded = Array.from(state.selectedObs).filter(k => !expected.includes(k)); const missed = expected.filter(k => !state.selectedObs.has(k));
       const stepPen = unneeded.length * (state.mode === "exam" ? 5 : 3) + missed.length * (state.mode === "exam" ? 6 : 4);
       state.unneededObsTotal += unneeded.length; state.missedObsTotal += missed.length; state.obsPenalty += stepPen;
       const labelOf = (k) => (OBS_DEFS.find(d => d.key === k) || { label: k }).label;
-      $("obsEvalBox").classList.remove("hidden");
-      $("obsEvalBox").innerHTML = `<strong>観察確定評価（-${stepPen}点）</strong>：不要 ${unneeded.length}件${unneeded.length ? `（${unneeded.map(labelOf).join("、")}）` : ""} / 未選択 ${missed.length}件${missed.length ? `（${missed.map(labelOf).join("、")}）` : ""}`;
+      $("obsEvalBox").classList.remove("hidden"); $("obsEvalBox").innerHTML = `<strong>観察確定評価（-${stepPen}点）</strong>：不要 ${unneeded.length}件${unneeded.length ? `（${unneeded.map(labelOf).join("、")}）` : ""} / 未選択 ${missed.length}件${missed.length ? `（${missed.map(labelOf).join("、")}）` : ""}`;
       $("obsFindings").innerHTML = Array.from(state.selectedObs).map(k => `<div class="finding-item ${expected.includes(k) ? "" : "unneeded"}"><strong>${labelOf(k)}</strong>：${(c.observations && c.observations[k]) || "特記事項なし。"}</div>`).join("");
       state.logs.push({ ok: unneeded.length === 0 && missed.length === 0, text: `STEP ${state.stepIdx + 1} 観察確定：${Array.from(state.selectedObs).map(labelOf).join("・")}（不要${unneeded.length}/未選択${missed.length}/-${stepPen}点）` });
       setStageUI(2); renderObsPhase();
     };
 
     function renderStep() {
-      const c = state.activeCase; const st = c.steps[state.stepIdx];
-      state.selectedObs = new Set(); state.obsConfirmed = false; state.pendingOption = null;
-      updateVitalsUI(state.vitals); setStageUI(1);
-      $("progressBar").style.width = `${Math.round((state.stepIdx / c.steps.length) * 100)}%`;
-      $("mCategory").textContent = c.category; $("mStepBadge").textContent = `STEP ${state.stepIdx + 1}/${c.steps.length}`;
-      $("mTitle").textContent = c.title; $("mPrompt").textContent = st.prompt;
+      const c = state.activeCase; const st = c.steps[state.stepIdx]; state.selectedObs = new Set(); state.obsConfirmed = false; state.pendingOption = null;
+      updateVitalsUI(state.vitals); setStageUI(1); $("progressBar").style.width = `${Math.round((state.stepIdx / c.steps.length) * 100)}%`;
+      $("mCategory").textContent = c.category; $("mStepBadge").textContent = `STEP ${state.stepIdx + 1}/${c.steps.length}`; $("mTitle").textContent = c.title; $("mPrompt").textContent = st.prompt;
       $("mContext").textContent = state.stepIdx === 0 ? `${c.dispatch} ${st.context}` : st.context;
-      $("obsEvalBox").classList.add("hidden"); $("obsFindings").innerHTML = "";
-      $("actionPhase").classList.remove("hidden"); $("reassessPhase").classList.add("hidden");
-      $("eventBanner").classList.add("hidden"); $("mFeedback").classList.add("hidden");
+      $("obsEvalBox").classList.add("hidden"); $("obsFindings").innerHTML = ""; $("actionPhase").classList.remove("hidden"); $("reassessPhase").classList.add("hidden"); $("eventBanner").classList.add("hidden"); $("mFeedback").classList.add("hidden");
       state.currentOptions = shuffleArray(st.options); const keys = ["A", "B", "C", "D"];
       $("mOptions").innerHTML = state.currentOptions.map((o, i) => `<button class="opt-card" disabled onclick="selectAction(${i})"><div class="opt-key">${keys[i]}</div><div>${o.text}</div></button>`).join("");
       renderObsPhase();
@@ -1200,53 +1015,34 @@
 
     function selectAction(idx) {
       if (!state.obsConfirmed) { showToast("先に観察を選択して確定してください"); return; }
-      const opt = state.currentOptions[idx]; if (!opt) return;
-      state.pendingOption = opt; state.baseScore += opt.score; if (opt.check) state.checksDone.add(opt.check);
-      applyActionToScene(opt.text);
-      setStageUI(3); $("actionPhase").classList.add("hidden"); $("reassessPhase").classList.remove("hidden"); $("btnReassess").disabled = true;
+      const opt = state.currentOptions[idx]; if (!opt) return; state.pendingOption = opt; state.baseScore += opt.score; if (opt.check) state.checksDone.add(opt.check);
+      applyActionToScene(opt.text); setStageUI(3); $("actionPhase").classList.add("hidden"); $("reassessPhase").classList.remove("hidden"); $("btnReassess").disabled = true;
       let wait = 3; $("reassessWait").textContent = wait; clearInterval(state.reassessTimer);
       state.reassessTimer = setInterval(() => { wait--; $("reassessWait").textContent = Math.max(0, wait); if (wait <= 0) { clearInterval(state.reassessTimer); $("btnReassess").disabled = false; } }, 1000);
     }
 
     $("btnReassess").onclick = () => {
-      const opt = state.pendingOption; const c = state.activeCase; if (!opt || !c) return;
-      const d = opt.delta || {};
-      state.vitals = {
-        ...state.vitals,
-        hr: Math.max(0, state.vitals.hr + (d.hr || 0)), sbp: Math.max(0, state.vitals.sbp + (d.sbp || 0)),
-        dbp: Math.max(0, state.vitals.dbp + (d.dbp || 0)), spo2: Math.max(0, Math.min(100, state.vitals.spo2 + (d.spo2 || 0))),
-        rr: Math.max(0, state.vitals.rr + (d.rr || 0)), bt: Number((state.vitals.bt + (d.bt || 0)).toFixed(1)),
-        jcs: d.jcs || state.vitals.jcs
-      };
+      const opt = state.pendingOption; const c = state.activeCase; if (!opt || !c) return; const d = opt.delta || {};
+      state.vitals = { ...state.vitals, hr: Math.max(0, state.vitals.hr + (d.hr || 0)), sbp: Math.max(0, state.vitals.sbp + (d.sbp || 0)), dbp: Math.max(0, state.vitals.dbp + (d.dbp || 0)), spo2: Math.max(0, Math.min(100, state.vitals.spo2 + (d.spo2 || 0))), rr: Math.max(0, state.vitals.rr + (d.rr || 0)), bt: Number((state.vitals.bt + (d.bt || 0)).toFixed(1)), jcs: d.jcs || state.vitals.jcs };
       state.logs.push({ ok: opt.ok, text: `STEP ${state.stepIdx + 1} 処置：${opt.text}（${opt.note}）` });
-
       const prob = calcSuddenProb();
       if (!state.suddenTriggered && c.suddenEvent && Math.random() < prob) {
-        state.suddenTriggered = true; state.suddenWaveMode = c.suddenEvent.wave || "vtvf";
-        const ed = c.suddenEvent.delta || {};
+        state.suddenTriggered = true; state.suddenWaveMode = c.suddenEvent.wave || "vtvf"; const ed = c.suddenEvent.delta || {};
         state.vitals = { ...state.vitals, sbp: Math.max(0, state.vitals.sbp + (ed.sbp || 0)), spo2: Math.max(0, Math.min(100, state.vitals.spo2 + (ed.spo2 || 0))), jcs: ed.jcs || state.vitals.jcs };
-        $("eventBanner").textContent = `${c.suddenEvent.text}（判定時確率 ${Math.round(prob * 100)}%）`;
-        $("eventBanner").classList.remove("hidden"); triggerSurgeEffect();
+        $("eventBanner").textContent = `${c.suddenEvent.text}（判定時確率 ${Math.round(prob * 100)}%）`; $("eventBanner").classList.remove("hidden"); triggerSurgeEffect();
         state.logs.push({ ok: false, text: `${c.suddenEvent.text}（確率 ${Math.round(prob * 100)}%）` });
       }
-      updateVitalsUI(state.vitals);
-      const fb = $("mFeedback"); fb.className = "feedback-box " + (opt.ok ? "ok" : "ng");
-      fb.innerHTML = `<strong>再評価完了（${opt.score >= 0 ? "+" : ""}${opt.score}点）：</strong>${opt.note}`; fb.classList.remove("hidden");
+      updateVitalsUI(state.vitals); const fb = $("mFeedback"); fb.className = "feedback-box " + (opt.ok ? "ok" : "ng"); fb.innerHTML = `<strong>再評価完了（${opt.score >= 0 ? "+" : ""}${opt.score}点）：</strong>${opt.note}`; fb.classList.remove("hidden");
       setTimeout(() => { state.stepIdx++; if (state.stepIdx >= c.steps.length) finishCase(); else renderStep(); }, 1150);
     };
 
     function finishCase() {
       clearInterval(state.timerId); clearInterval(state.reassessTimer); $("progressBar").style.width = "100%";
-      const c = state.activeCase; const examRefPenalty = state.mode === "exam" ? state.refOpenedCount * 5 : 0;
-      const required = c.requiredChecks || []; const missingChecks = required.filter(k => !isCheckDone(k, state.checksDone));
-      const finalScore = Math.max(0, Math.min(100, state.baseScore - state.obsPenalty - state.timePenalty - examRefPenalty));
-      const rank = finalScore >= 90 ? "S" : finalScore >= 75 ? "A" : finalScore >= 55 ? "B" : "C";
+      const c = state.activeCase; const examRefPenalty = state.mode === "exam" ? state.refOpenedCount * 5 : 0; const required = c.requiredChecks || []; const missingChecks = required.filter(k => !isCheckDone(k, state.checksDone));
+      const finalScore = Math.max(0, Math.min(100, state.baseScore - state.obsPenalty - state.timePenalty - examRefPenalty)); const rank = finalScore >= 90 ? "S" : finalScore >= 75 ? "A" : finalScore >= 55 ? "B" : "C";
       const result = { date: new Date().toLocaleString("ja-JP"), caseId: c.id, title: c.title, category: c.category, mode: state.mode, score: finalScore, rank, elapsedSec: state.elapsedSec, baseScore: state.baseScore, obsPenalty: state.obsPenalty, timePenalty: state.timePenalty, examRefPenalty, unneededObsTotal: state.unneededObsTotal, missedObsTotal: state.missedObsTotal, suddenTriggered: state.suddenTriggered, missingChecks, checksDone: Array.from(state.checksDone), requiredChecks: required, sbar: $("sbarMemo").value.trim(), logs: state.logs };
-      state.lastResult = result;
-      let hist = []; try { hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"); } catch {}
-      hist.unshift(result); localStorage.setItem(STORAGE_HISTORY, JSON.stringify(hist.slice(0, 60)));
-      $("resRank").textContent = rank; $("resTitle").textContent = `${c.title}（${c.category}）`;
-      $("resMeta").textContent = `最終 ${finalScore}点（基礎 ${state.baseScore} / 観察過不足 -${state.obsPenalty} / 時間 -${state.timePenalty} / 参照 -${examRefPenalty}）｜時間 ${fmtTime(state.elapsedSec)}`;
+      state.lastResult = result; let hist = []; try { hist = JSON.parse(localStorage.getItem(STORAGE_HISTORY) || "[]"); } catch {} hist.unshift(result); localStorage.setItem(STORAGE_HISTORY, JSON.stringify(hist.slice(0, 60)));
+      $("resRank").textContent = rank; $("resTitle").textContent = `${c.title}（${c.category}）`; $("resMeta").textContent = `最終 ${finalScore}点（基礎 ${state.baseScore} / 観察過不足 -${state.obsPenalty} / 時間 -${state.timePenalty} / 参照 -${examRefPenalty}）｜時間 ${fmtTime(state.elapsedSec)}`;
       $("tabSummary").innerHTML = `<div class="grid-2"><div class="card" style="margin:0; background:var(--panel-2);"><h3 style="margin-top:0;">観察・チェック・急変結果</h3><p style="font-size:0.86rem;">不要観察：${state.unneededObsTotal}件 / 必要観察の未選択：${state.missedObsTotal}件</p><p style="font-size:0.86rem;">抜け漏れ：${missingChecks.join("、") || "なし（全達成）"}</p><p style="font-size:0.86rem;">急変発生：${state.suddenTriggered ? "あり" : "なし"}</p></div><div class="card" style="margin:0; background:var(--panel-2);"><h3 style="margin-top:0;">SBAR / MIST メモ</h3><p style="font-size:0.86rem; white-space:pre-wrap; margin:0;">${result.sbar || "（入力なし）"}</p></div></div>`;
       $("tabTimeline").innerHTML = result.logs.map(l => `<div class="tl-item ${l.ok ? "" : "ng"}">${l.text}</div>`).join("");
       $("tabChecklist").innerHTML = required.map(k => { const ok = isCheckDone(k, state.checksDone); return `<div class="check-row"><span>${k}</span><span class="badge ${ok ? "green" : "red"}">${ok ? "実施済" : "未実施"}</span></div>`; }).join("");
@@ -1255,28 +1051,77 @@
 
     function downloadJson(obj, filename) { const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); URL.revokeObjectURL(a.href); }
 
+    function updateCaseImgBadge(caseId) {
+      const entry = loadCasePostureImgsMap()[caseId] || {};
+      const count = ["supine", "sitting", "lateral", "shock"].filter(k => String(entry[k] || "").trim()).length;
+      $("caseImgTargetLabel").textContent = caseId;
+      $("caseImgOverrideBadge").textContent = count ? `上書き中（${count}/4）` : "上書きなし";
+      $("caseImgOverrideBadge").className = "badge " + (count ? "amber" : "green");
+    }
+
     function openInstructor() {
       state.prevView = !$("viewMission").classList.contains("hidden") ? "viewMission" : "viewHome";
+      const imgs = loadPostureImgs();
+      $("imgUrlSupine").value = imgs.supine || ""; $("imgUrlSitting").value = imgs.sitting || ""; $("imgUrlLateral").value = imgs.lateral || ""; $("imgUrlShock").value = imgs.shock || "";
       const all = getAllCases(); const curId = state.activeCase ? state.activeCase.id : all[0].id;
       $("instCaseSelect").innerHTML = all.map(c => `<option value="${c.id}">${c.id}：${c.title}（${c.category}）</option>`).join("");
       $("instCaseSelect").value = curId; $("cfgGlobalObsMax").value = String(getGlobalObsMax()); loadCaseForms(curId); showView("viewInstructor");
     }
+
     function loadCaseForms(caseId) {
       const c = getAllCases().find(x => x.id === caseId); if (!c) return;
-      const rawMax = loadCaseObsMaxMap()[caseId];
-      $("cfgCaseObsMax").value = [1, 2, 3].includes(Number(rawMax)) ? String(rawMax) : "default";
-      const cfg = getRiskConfig(c);
-      $("cfgBaseProb").value = cfg.baseSuddenProb; $("cfgTimeRate").value = cfg.timeRatePerMin; $("cfgObsRate").value = cfg.obsRatePerCount; $("cfgMaxProb").value = cfg.maxProb;
-      updateFormulaPreview();
+      const caseImgs = loadCasePostureImgsMap()[caseId] || {};
+      $("caseImgSupine").value = caseImgs.supine || "";
+      $("caseImgSitting").value = caseImgs.sitting || "";
+      $("caseImgLateral").value = caseImgs.lateral || "";
+      $("caseImgShock").value = caseImgs.shock || "";
+      updateCaseImgBadge(caseId);
+
+      const rawMax = loadCaseObsMaxMap()[caseId]; $("cfgCaseObsMax").value = [1, 2, 3].includes(Number(rawMax)) ? String(rawMax) : "default";
+      const cfg = getRiskConfig(c); $("cfgBaseProb").value = cfg.baseSuddenProb; $("cfgTimeRate").value = cfg.timeRatePerMin; $("cfgObsRate").value = cfg.obsRatePerCount; $("cfgMaxProb").value = cfg.maxProb; updateFormulaPreview();
     }
-    function updateFormulaPreview() {
-      const b = Number($("cfgBaseProb").value || 0), t = Number($("cfgTimeRate").value || 0), o = Number($("cfgObsRate").value || 0), m = Number($("cfgMaxProb").value || 0.85);
-      $("cfgFormulaPreview").textContent = `試算（3分経過・過不足2件時）：${Math.round(Math.min(m, b + 3*t + 2*o)*100)}%（上限 ${Math.round(m*100)}%）`;
-    }
-    function applyPreset(preset) {
-      const map = { low: { b: 0.08, t: 0.08, o: 0.03, m: 0.65 }, mid: { b: 0.18, t: 0.16, o: 0.06, m: 0.88 }, high: { b: 0.30, t: 0.25, o: 0.10, m: 0.98 } };
-      const p = map[preset]; $("cfgBaseProb").value = p.b; $("cfgTimeRate").value = p.t; $("cfgObsRate").value = p.o; $("cfgMaxProb").value = p.m; updateFormulaPreview();
-    }
+
+    function updateFormulaPreview() { const b = Number($("cfgBaseProb").value || 0), t = Number($("cfgTimeRate").value || 0), o = Number($("cfgObsRate").value || 0), m = Number($("cfgMaxProb").value || 0.85); $("cfgFormulaPreview").textContent = `試算（3分経過・過不足2件時）：${Math.round(Math.min(m, b + 3*t + 2*o)*100)}%（上限 ${Math.round(m*100)}%）`; }
+    function applyPreset(preset) { const map = { low: { b: 0.08, t: 0.08, o: 0.03, m: 0.65 }, mid: { b: 0.18, t: 0.16, o: 0.06, m: 0.88 }, high: { b: 0.30, t: 0.25, o: 0.10, m: 0.98 } }; const p = map[preset]; $("cfgBaseProb").value = p.b; $("cfgTimeRate").value = p.t; $("cfgObsRate").value = p.o; $("cfgMaxProb").value = p.m; updateFormulaPreview(); }
+
+    $("btnSavePostureImgs").onclick = () => { savePostureImgs({ supine: $("imgUrlSupine").value.trim(), sitting: $("imgUrlSitting").value.trim(), lateral: $("imgUrlLateral").value.trim(), shock: $("imgUrlShock").value.trim() }); updateHybridMonitor(); showToast("全体共通の体位画像を保存しました"); };
+    $("btnClearPostureImgs").onclick = () => { localStorage.removeItem(STORAGE_POSTURE_IMGS); $("imgUrlSupine").value = $("imgUrlSitting").value = $("imgUrlLateral").value = $("imgUrlShock").value = ""; updateHybridMonitor(); showToast("全体共通画像をクリアしました"); };
+
+    $("btnSaveCasePostureImgs").onclick = () => {
+      const id = $("instCaseSelect").value;
+      const map = loadCasePostureImgsMap();
+      const entry = {
+        supine: $("caseImgSupine").value.trim(),
+        sitting: $("caseImgSitting").value.trim(),
+        lateral: $("caseImgLateral").value.trim(),
+        shock: $("caseImgShock").value.trim()
+      };
+      if (Object.values(entry).some(Boolean)) map[id] = entry;
+      else delete map[id];
+      saveCasePostureImgsMap(map);
+      updateCaseImgBadge(id);
+      renderCaseGrid();
+      updateHybridMonitor();
+      showToast(`${id} の体位画像上書きを保存しました`);
+    };
+    $("btnResetCasePostureImgs").onclick = () => {
+      const id = $("instCaseSelect").value;
+      const map = loadCasePostureImgsMap();
+      delete map[id];
+      saveCasePostureImgsMap(map);
+      loadCaseForms(id);
+      renderCaseGrid();
+      updateHybridMonitor();
+      showToast(`${id} の上書きを解除しました`);
+    };
+    $("btnResetAllCasePostureImgs").onclick = () => {
+      localStorage.removeItem(STORAGE_CASE_POSTURE_IMGS);
+      loadCaseForms($("instCaseSelect").value);
+      renderCaseGrid();
+      updateHybridMonitor();
+      showToast("全症例の画像上書きを初期化しました");
+    };
+
     $("instCaseSelect").addEventListener("change", (e) => loadCaseForms(e.target.value));
     ["cfgBaseProb", "cfgTimeRate", "cfgObsRate", "cfgMaxProb"].forEach(id => $(id).addEventListener("input", updateFormulaPreview));
     $("btnSaveObsMax").onclick = () => { const id = $("instCaseSelect").value; setGlobalObsMax($("cfgGlobalObsMax").value); const map = loadCaseObsMaxMap(); const sel = $("cfgCaseObsMax").value; if (sel === "default") delete map[id]; else map[id] = Number(sel); saveCaseObsMaxMap(map); renderCaseGrid(); if (state.activeCase && !state.obsConfirmed) renderObsPhase(); showToast("観察選択上限を保存しました"); };
@@ -1284,13 +1129,14 @@
     $("btnResetAllObsMax").onclick = () => { localStorage.removeItem(STORAGE_OBS_GLOBAL_MAX); localStorage.removeItem(STORAGE_OBS_CASE_MAX); $("cfgGlobalObsMax").value = "2"; loadCaseForms($("instCaseSelect").value); renderCaseGrid(); if (state.activeCase && !state.obsConfirmed) renderObsPhase(); showToast("観察上限設定を初期化しました"); };
     $("btnPresetLow").onclick = () => applyPreset("low"); $("btnPresetMid").onclick = () => applyPreset("mid"); $("btnPresetHigh").onclick = () => applyPreset("high");
     $("btnSaveRiskCfg").onclick = () => { const id = $("instCaseSelect").value; const overrides = loadOverrides(); overrides[id] = { baseSuddenProb: Math.min(0.8, Math.max(0, Number($("cfgBaseProb").value || 0))), timeRatePerMin: Math.min(0.5, Math.max(0, Number($("cfgTimeRate").value || 0))), obsRatePerCount: Math.min(0.3, Math.max(0, Number($("cfgObsRate").value || 0))), maxProb: Math.min(0.99, Math.max(0.1, Number($("cfgMaxProb").value || 0.85))) }; saveOverrides(overrides); renderCaseGrid(); if (state.activeCase && state.activeCase.id === id) updateHudRisk(); showToast("急変確率パラメータを保存しました"); };
-    $("btnExportRiskCfg").onclick = () => downloadJson({ globalObsMax: getGlobalObsMax(), caseObsMax: loadCaseObsMaxMap(), riskOverrides: loadOverrides() }, "ems_instructor_config.json");
+    $("btnExportRiskCfg").onclick = () => downloadJson({ globalObsMax: getGlobalObsMax(), caseObsMax: loadCaseObsMaxMap(), riskOverrides: loadOverrides(), postureImgs: loadPostureImgs(), casePostureImgs: loadCasePostureImgsMap() }, "ems_instructor_config.json");
     $("btnResetOneRiskCfg").onclick = () => { const id = $("instCaseSelect").value; const o = loadOverrides(); delete o[id]; saveOverrides(o); loadCaseForms(id); renderCaseGrid(); showToast("既定値に戻しました"); };
     $("btnResetAllRiskCfg").onclick = () => { localStorage.removeItem(STORAGE_RISK_OVERRIDES); loadCaseForms($("instCaseSelect").value); renderCaseGrid(); showToast("全症例の調整を初期化しました"); };
     $("btnLoadTemplate").onclick = () => { $("customJsonInput").value = JSON.stringify([{ id: "custom_" + Date.now(), category: "内因性", title: "署内オリジナル想定", level: "初級", dispatch: "テスト想定", vitals: { hr: 110, sbp: 95, dbp: 60, spo2: 92, rr: 22, jcs: "1", bt: 36.6 }, relevantObs: ["chest", "glucose"], riskConfig: { baseSuddenProb: 0.25, timeRatePerMin: 0.2, obsRatePerCount: 0.08, maxProb: 0.9 }, requiredChecks: ["酸素投与"], suddenEvent: { text: "【急変発生】呼吸抑制！", wave: "arrest", delta: { spo2: -15, jcs: "100" } }, observations: { neuro: "JCS 1", bp_diff: "左右差なし", glucose: "血糖 110", chest: "喘鳴あり", scene: "室内" }, steps: [{ prompt: "対応は？", context: "確認", stepObs: ["chest"], options: [{ text: "酸素投与", score: 100, ok: true, check: "酸素投与", delta: { spo2: 5 }, note: "OK" }] }] }], null, 2); };
     $("btnSaveCustom").onclick = () => { try { const parsed = JSON.parse($("customJsonInput").value); const arr = Array.isArray(parsed) ? parsed : [parsed]; localStorage.setItem(STORAGE_CUSTOM, JSON.stringify([...getCustomCases(), ...arr])); renderCaseGrid(); openInstructor(); showToast("カスタム症例を追加しました"); } catch { showToast("JSON形式エラー"); } };
     $("btnResetCustom").onclick = () => { localStorage.removeItem(STORAGE_CUSTOM); renderCaseGrid(); showToast("カスタム症例を削除しました"); };
 
+    document.querySelectorAll("#postureSwitch .posture-btn").forEach(btn => { btn.onclick = () => { state.posture = btn.dataset.posture; updateHybridMonitor(); showToast(`体位を「${POSTURE_META[state.posture].label}」に設定`); }; });
     document.querySelectorAll("#modePills .pill").forEach(btn => { btn.onclick = () => { document.querySelectorAll("#modePills .pill").forEach(b => b.classList.remove("active")); btn.classList.add("active"); state.mode = btn.dataset.mode; $("hudModeBadge").textContent = state.mode === "exam" ? "試験" : state.mode === "timeattack" ? "TA 3分" : "通常"; }; });
     document.querySelectorAll("#catPills .pill").forEach(btn => { btn.onclick = () => { document.querySelectorAll("#catPills .pill").forEach(b => b.classList.remove("active")); btn.classList.add("active"); state.cat = btn.dataset.cat; renderCaseGrid(); }; });
     $("searchInput").oninput = (e) => { state.search = e.target.value; renderCaseGrid(); };
